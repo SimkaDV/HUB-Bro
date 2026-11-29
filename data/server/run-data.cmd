@@ -1,6 +1,6 @@
 @echo off
-rem Сервер данных avito на Windows. Ключ доступа — первая строка data\server\access-key.txt (нет файла — без ключа).
-rem Лог — data\server\data.log.
+rem The avito data server on Windows. Access key: the first line of data\server\access-key.txt (no file = no key).
+rem Log: data\server\data.log.
 cd /d "%~dp0..\.."
 set PORT=8791
 set HOST=127.0.0.1
