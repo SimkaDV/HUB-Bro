@@ -139,7 +139,7 @@ function SizeEditor({ order, model, inBatch }: { order: Order; model?: Model; in
       </div>
     );
   return (
-    <div className={`${styles.sizeEditor} ${order.problem === "noSize" && !inBatch ? styles.sizeAlert : ""}`}>
+    <div className={styles.sizeEditor}>
       {order.problem === "noSize" && !inBatch && <span className={styles.alertTitle}>⚠ Выберите размер</span>}
       <span className={styles.label}>{order.size ? "Поменять размер" : "Выбрать размер"} · рядом — сколько на полке</span>
       {body}

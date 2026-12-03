@@ -101,19 +101,8 @@
 
 .sizeEditor { margin-top: var(--space-4); }
 
-/* Без размера — блок в цвет проблемы, чтобы бросался в глаза. */
-.sizeAlert {
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  border: 1px solid var(--danger-text);
-  border-radius: var(--radius-card);
-  background: var(--danger-bg);
-}
-
-.sizeAlert .label { color: var(--danger-text); }
-
-.alertTitle { color: var(--danger-text); font-weight: 600; margin-bottom: var(--space-1); }
+/* Без размера — заголовок в цвет проблемы, чтобы бросался в глаза. */
+.alertTitle { display: block; color: var(--danger-text); font-weight: 600; margin-bottom: var(--space-1); }
 
 .sizes {
   display: flex;
