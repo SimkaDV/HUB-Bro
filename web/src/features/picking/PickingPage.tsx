@@ -13,6 +13,7 @@ import {
   groupQueue,
   isToday,
   orderStage,
+  ProblemList,
   sortQueue,
   useBatches,
   useServiceOrder,
@@ -21,7 +22,6 @@ import {
 import { SERVICE_LABEL, useOrders } from "@/shared/orders";
 import { useStock } from "@/shared/stock";
 import { Button, PageHeader, StatTiles, StatusBadge } from "@/shared/ui";
-import { ProblemList } from "./ProblemList/ProblemList";
 import { QueueGroupCard } from "./QueueGroupCard/QueueGroupCard";
 import { QueueSettings } from "./QueueSettings/QueueSettings";
 import styles from "./PickingPage.module.css";
