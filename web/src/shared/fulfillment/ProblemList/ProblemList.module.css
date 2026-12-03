@@ -29,6 +29,16 @@
 .chevron { transition: transform var(--motion-expand); }
 .up { transform: rotate(180deg); }
 
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0 var(--space-4) var(--space-3);
+}
+
+/* Группа не рвёт общий список: её чипы встают в тот же ряд. */
+.group { display: contents; }
+
 .list {
   margin: 0;
   padding: 0 var(--space-2) var(--space-2);

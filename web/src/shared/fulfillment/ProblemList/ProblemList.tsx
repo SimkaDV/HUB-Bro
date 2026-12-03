@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { chatUrl, formatOrderId, PROBLEM_LABEL, SERVICE_LABEL, setOrderSize, type Order } from "@/shared/orders";
+import { chatUrl, formatOrderId, PROBLEM_LABEL, SERVICE_LABEL, SERVICES, setOrderSize, type Order, type OrderProblem } from "@/shared/orders";
 import { visibleSizes, type Model } from "@/shared/stock";
 import { Button, Collapse, FilterChip, StatusBadge } from "@/shared/ui";
 import { problemHint } from "../problems";
@@ -13,9 +13,47 @@ type Props = {
   onToggle: () => void;
 };
 
-/** «Показать проблемы»: заказы, которые не попадают в очередь, и что с ними сделать. */
+const PROBLEM_ORDER = Object.keys(PROBLEM_LABEL) as OrderProblem[];
+
+/** Выбор чипов: пустой набор в группе — «все». Внутри группы ИЛИ, между группами И. */
+type Filter = { problems: string[]; services: string[]; products: string[] };
+const NO_FILTER: Filter = { problems: [], services: [], products: [] };
+
+const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+const pass = (list: string[], v: string | undefined) => list.length === 0 || (v !== undefined && list.includes(v));
+
+/**
+ * «Показать проблемы»: заказы, которые не попадают в очередь, и что с ними сделать.
+ * Один и тот же на комплектации и пульте. Описание — docs/PICKING.md, раздел 7.
+ */
 export function ProblemList({ orders, models, open, onToggle }: Props) {
+  const [filter, setFilter] = useState<Filter>(NO_FILTER);
   if (orders.length === 0) return null;
+
+  const count = (key: (o: Order) => string | undefined, v: string) => orders.filter((o) => key(o) === v).length;
+  const problems = PROBLEM_ORDER.filter((p) => orders.some((o) => o.problem === p));
+  const services = SERVICES.map((s) => s.id).filter((s) => orders.some((o) => o.service === s));
+  // Товары — в порядке склада, неизвестные складу — в конце.
+  const known = models.map((m) => m.name).filter((n) => orders.some((o) => o.product === n));
+  const products = [...known, ...[...new Set(orders.map((o) => o.product))].filter((n) => !known.includes(n))];
+  const visible = orders.filter(
+    (o) => pass(filter.problems, o.problem) && pass(filter.services, o.service) && pass(filter.products, o.product),
+  );
+  const all = !filter.problems.length && !filter.services.length && !filter.products.length;
+
+  const group = (caption: string, key: keyof Filter, values: string[], label: (v: string) => string, of: (o: Order) => string | undefined) => (
+    <span role="group" aria-label={caption} className={styles.group}>
+        {values.map((v) => (
+          <FilterChip
+            key={v}
+            label={label(v)}
+            count={count(of, v)}
+            selected={filter[key].includes(v)}
+            onClick={() => setFilter({ ...filter, [key]: toggle(filter[key], v) })}
+          />
+        ))}
+    </span>
+  );
 
   return (
     <section className={styles.card} id="problems">
@@ -28,8 +66,15 @@ export function ProblemList({ orders, models, open, onToggle }: Props) {
         </span>
       </button>
       <Collapse open={open}>
+        <div className={styles.filter}>
+          <FilterChip label="Показать все" count={orders.length} selected={all} onClick={() => setFilter(NO_FILTER)} />
+          {group("Проблема", "problems", problems, (v) => PROBLEM_LABEL[v as OrderProblem], (o) => o.problem)}
+          {group("Служба", "services", services, (v) => SERVICE_LABEL[v as Order["service"]], (o) => o.service)}
+          {group("Товар", "products", products, (v) => v, (o) => o.product)}
+        </div>
         <ul className={styles.list}>
-          {orders.map((o) => (
+          {visible.length === 0 && <li className={styles.row}>Под эти фильтры проблем нет</li>}
+          {visible.map((o) => (
             <li key={o.id} className={styles.row}>
               <div className={styles.main}>
                 <span className={styles.title}>

@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { batchState, isActive, isToday, useBatches } from "@/shared/fulfillment";
+import { batchState, isActive, isToday, orderStage, ProblemList, useBatches } from "@/shared/fulfillment";
 import { useOrders } from "@/shared/orders";
+import { useStock } from "@/shared/stock";
 import { PRINTER_STATUS, usePrinterLink } from "@/shared/printer";
 import { Collapse, PageHeader, StatTiles, StatusBadge } from "@/shared/ui";
 import { BatchCard } from "./BatchCard/BatchCard";
@@ -13,7 +14,11 @@ export default function LabelsPage() {
   const batches = useBatches();
   const orders = useOrders();
   const printer = usePrinterLink();
+  const { models } = useStock();
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [problemsOpen, setProblemsOpen] = useState(false);
+  // Проблемы те же, что на комплектации: решаем прямо здесь, не уходя с пульта.
+  const problems = orders.filter((o) => orderStage(o, batches) === "problem");
   const byId = useMemo(() => new Map(orders.map((o) => [o.id, o])), [orders]);
 
   // Сначала то, что ждёт действия: старые партии сверху, чтобы печатать по порядку.
@@ -37,6 +42,8 @@ export default function LabelsPage() {
           { label: "Ошибок сегодня", value: issuesToday, detail: "вернулись в очередь", alert: issuesToday > 0 },
         ]}
       />
+
+      <ProblemList orders={problems} models={models} open={problemsOpen} onToggle={() => setProblemsOpen(!problemsOpen)} />
 
       <QuickPrint />
 
