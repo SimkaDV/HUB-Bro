@@ -11,3 +11,8 @@
 }
 
 .stub { color: var(--text-secondary); }
+
+.version {
+  font-size: 12px;
+  color: var(--text-tertiary, var(--text-secondary));
+}
