@@ -136,3 +136,17 @@
   font-size: 12px;
   font-weight: 600;
 }
+
+.note {
+  height: 34px;
+  min-width: 220px;
+  padding: 0 var(--space-2);
+  border: 2px solid var(--card);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.danger:disabled { opacity: 0.5; cursor: default; }

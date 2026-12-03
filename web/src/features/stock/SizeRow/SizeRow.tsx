@@ -3,6 +3,8 @@ import { Collapse, StatusBadge } from "@/shared/ui";
 import { SizeChip } from "../SizeChip/SizeChip";
 import { UnitRow } from "../UnitRow/UnitRow";
 import { useStockSettings } from "../settings";
+import { WriteOffForm } from "../WriteOffForm/WriteOffForm";
+import { writeOffSources } from "../writeoff";
 import { formatRub, HIDDEN_STATUSES, summarize, VISIBLE_STATUSES } from "@/shared/stock";
 import type { Model, SizeStock, Unit, UnitStatus } from "@/shared/stock";
 import styles from "./SizeRow.module.css";
@@ -27,7 +29,8 @@ export function SizeRow({ model, sizeStock, focusNonce }: Props) {
   const [showAll, setShowAll] = useState(false);
   const [flash, setFlash] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const { thresholdsFor } = useStockSettings();
+  const [writingOff, setWritingOff] = useState(false);
+  const { thresholdsFor, writeOff } = useStockSettings();
 
   useEffect(() => {
     if (focusNonce === undefined) return;
@@ -97,6 +100,23 @@ export function SizeRow({ model, sizeStock, focusNonce }: Props) {
               </Collapse>
             </div>
           )}
+          {writeOff &&
+            writeOffSources(model, sizeStock.size).length > 0 &&
+            (writingOff ? (
+              <WriteOffForm
+                model={model}
+                size={sizeStock.size}
+                onSubmit={(input) => {
+                  writeOff(model.id, input);
+                  setWritingOff(false);
+                }}
+                onCancel={() => setWritingOff(false)}
+              />
+            ) : (
+              <button type="button" className={styles.toggle} onClick={() => setWritingOff(true)}>
+                Списать…
+              </button>
+            ))}
       </Collapse>
     </div>
   );

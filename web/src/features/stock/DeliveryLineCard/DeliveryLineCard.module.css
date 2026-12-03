@@ -468,3 +468,66 @@
 @media (prefers-reduced-motion: reduce) {
   .pack, .packSize { transition: none; }
 }
+
+/* Режим «Изменить» у пачек: ручка, клик — правка, ✕ — удаление. */
+.packsHeadActions { display: flex; gap: var(--space-1); }
+
+.packAddOn { background: var(--button); color: var(--on-button); }
+
+.packEditing { flex-wrap: nowrap; cursor: grab; }
+
+.packDragging { opacity: 0.5; }
+
+.packHandle {
+  color: var(--text-secondary);
+  letter-spacing: -2px;
+  user-select: none;
+}
+
+.packTextBtn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.packTextBtn:hover .packName b { text-decoration: underline; }
+
+.packRemove {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.packRemove:hover { color: var(--danger-text); background: var(--danger-bg); }
+
+.packConfirm {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 14px;
+}
+
+.packDelete {
+  height: 40px;
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-button);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}

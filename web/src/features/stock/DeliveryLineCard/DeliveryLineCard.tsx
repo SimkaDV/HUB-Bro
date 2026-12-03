@@ -1,8 +1,22 @@
 import { useState } from "react";
 import { Input } from "@/shared/ui";
-import { addPack, categorySizes, linePacks, lineQty, lineTotal, packProblem, packQty, unitPrice } from "../delivery";
+import {
+  addPack,
+  categorySizes,
+  editPack,
+  linePacks,
+  lineQty,
+  lineTotal,
+  modelPacksAfter,
+  packProblem,
+  packQty,
+  packSizeChoices,
+  removePack,
+  reorderPacks,
+  unitPrice,
+} from "../delivery";
 import { compareSizes, formatRub } from "@/shared/stock";
-import type { Category, DeliveryLine, Model } from "@/shared/stock";
+import type { Category, DeliveryLine, Model, Pack } from "@/shared/stock";
 import styles from "./DeliveryLineCard.module.css";
 
 type Props = {
@@ -11,23 +25,39 @@ type Props = {
   categories: Category[];
   onChange: (line: DeliveryLine) => void;
   onRemove: () => void;
+  /** Правка пачек модели: сразу сохраняется у модели (для будущих поставок) и пишется в историю. */
+  onModelPacks?: (modelId: string, packs: Pack[], text: string) => void;
+};
+
+const plural = (n: number, one: string, few: string, many: string) => {
+  const d = n % 10;
+  const h = n % 100;
+  if (d === 1 && h !== 11) return one;
+  if (d >= 2 && d <= 4 && (h < 12 || h > 14)) return few;
+  return many;
 };
 
 // Готовые шаги для кнопок −/+; рядом можно вписать своё.
 const STEPS = [1, 2, 5, 10];
 
 /** Одна модель в поставке: сумма, шаг и сколько каких размеров пришло. */
-export function DeliveryLineCard({ line, models, categories, onChange, onRemove }: Props) {
+export function DeliveryLineCard({ line, models, categories, onChange, onRemove, onModelPacks }: Props) {
   const [newSize, setNewSize] = useState("");
   const [customStep, setCustomStep] = useState(STEPS.includes(line.step) ? "" : String(line.step));
   const [confirmClear, setConfirmClear] = useState(false);
   // Сборка пачки: открыта форма или нет, название и отмеченные размеры.
-  const [packForm, setPackForm] = useState<{ name: string; sizes: string[] } | null>(null);
+  // editId — правим существующую пачку, а не собираем новую.
+  const [packForm, setPackForm] = useState<{ name: string; sizes: string[]; editId?: string } | null>(null);
+  // Режим «Изменить»: порядок, удаление, правка пачек.
+  const [editingPacks, setEditingPacks] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [drag, setDrag] = useState<{ from: string; order: string[] } | null>(null);
   const packs = linePacks(line);
   // «Очистить» обнуляет сумму, шаг и количества; модель и список размеров остаются.
   const hasData = line.total.trim() !== "" || line.step !== 1 || lineQty(line) > 0;
-  const packFormProblem = packForm ? packProblem(line, models, packForm.name, packForm.sizes) : null;
+  const packFormProblem = packForm ? packProblem(line, models, packForm.name, packForm.sizes, packForm.editId) : null;
   const model = models.find((m) => m.id === line.modelId);
+  const editedPack = packForm?.editId ? packs.find((p) => p.id === packForm.editId) : undefined;
   const categoryNames = categories.map((c) => c.name);
   const newCategory = line.newModel.category.trim();
   const suggested = model
@@ -49,10 +79,44 @@ export function DeliveryLineCard({ line, models, categories, onChange, onRemove 
 
   const openPackForm = () => setPackForm({ name: "", sizes: [...line.sizes] });
 
+  /** Карточка поменялась; пачки модели (не собранные в этой поставке) сохраняются у неё сразу. */
+  const savePacks = (next: DeliveryLine, text: string, removedId?: string) => {
+    onChange(next);
+    if (!model || !onModelPacks) return;
+    const before = model.packs ?? [];
+    const after = modelPacksAfter(model, next, removedId);
+    if (JSON.stringify(before) !== JSON.stringify(after)) onModelPacks(model.id, after, text);
+  };
+
   const submitPack = () => {
     if (!packForm || packFormProblem) return;
-    onChange(addPack(line, packForm.name, packForm.sizes));
+    if (editedPack) {
+      const name = packForm.name.trim();
+      const renamed = name !== editedPack.name ? `«${editedPack.name}» → «${name}»` : `«${name}»`;
+      savePacks(editPack(line, editedPack.id, name, packForm.sizes), `«${model?.name}»: пачка ${renamed} изменена`);
+    } else onChange(addPack(line, packForm.name, packForm.sizes));
     setPackForm(null);
+  };
+
+  const deletePack = (id: string) => {
+    const pack = packs.find((p) => p.id === id)!;
+    savePacks(removePack(line, id), `«${model?.name}»: пачка «${pack.name}» удалена`, id);
+    setConfirmDelete(null);
+    if (packs.length === 1) setEditingPacks(false);
+  };
+
+  const order = drag?.order ?? packs.map((p) => p.id);
+  const moveTo = (target: string) => {
+    if (!drag || target === drag.from) return;
+    const index = drag.order.indexOf(target);
+    const next = drag.order.filter((id) => id !== drag.from);
+    next.splice(index, 0, drag.from);
+    setDrag({ ...drag, order: next });
+  };
+  const finishDrag = () => {
+    if (drag && drag.order.join() !== packs.map((p) => p.id).join())
+      savePacks(reorderPacks(line, drag.order), `«${model?.name}»: порядок пачек изменён`);
+    setDrag(null);
   };
 
   const addSizes = (sizes: string[]) => {
@@ -196,9 +260,8 @@ export function DeliveryLineCard({ line, models, categories, onChange, onRemove 
 
       {packForm && (
         <div className={styles.packForm}>
-          <span className={styles.packFormTitle}>Новая пачка</span>
-          <input
-            className={styles.addSizeInput}
+          <span className={styles.packFormTitle}>{editedPack ? `Пачка «${editedPack.name}»` : "Новая пачка"}</span>
+          <Input
             placeholder="Название, например Стандарт"
             aria-label="Название пачки"
             autoFocus
@@ -217,7 +280,7 @@ export function DeliveryLineCard({ line, models, categories, onChange, onRemove 
           />
           <span className={styles.packFormHint}>Размеры в пачке — по одной штуке каждого:</span>
           <div className={styles.packSizes}>
-            {line.sizes.map((s) => {
+            {packSizeChoices(line, editedPack).map((s) => {
               const on = packForm.sizes.includes(s);
               return (
                 <button
@@ -236,13 +299,16 @@ export function DeliveryLineCard({ line, models, categories, onChange, onRemove 
           </div>
           <div className={styles.packFormActions}>
             <button type="button" className={styles.addSizeBtn} onClick={submitPack} disabled={!!packFormProblem}>
-              Собрать
+              {editedPack ? "Сохранить" : "Собрать"}
             </button>
             <button type="button" className={styles.packCancel} onClick={() => setPackForm(null)}>
               Отмена
             </button>
             {packFormProblem && packForm.name.trim() && <span className={styles.packFormHint}>{packFormProblem}</span>}
           </div>
+          {editedPack && !editedPack.fresh && (
+            <span className={styles.packFormHint}>Пачка поменяется для следующих поставок, проведённые не изменятся.</span>
+          )}
         </div>
       )}
 
@@ -250,13 +316,86 @@ export function DeliveryLineCard({ line, models, categories, onChange, onRemove 
         <div className={styles.packs}>
           <div className={styles.packsHead}>
             <h4>Пачки</h4>
-            {!packForm && (
-              <button type="button" className={styles.packAdd} onClick={openPackForm}>
-                + Добавить
+            <div className={styles.packsHeadActions}>
+              {!packForm && !editingPacks && (
+                <button type="button" className={styles.packAdd} onClick={openPackForm}>
+                  + Добавить
+                </button>
+              )}
+              <button
+                type="button"
+                className={`${styles.packAdd} ${editingPacks ? styles.packAddOn : ""}`}
+                onClick={() => {
+                  setEditingPacks(!editingPacks);
+                  setConfirmDelete(null);
+                  setPackForm(null);
+                }}
+              >
+                {editingPacks ? "Готово" : "Изменить"}
               </button>
-            )}
+            </div>
           </div>
-          {packs.map((p) => (
+          {order.map((id) => packs.find((p) => p.id === id)!).filter(Boolean).map((p) =>
+            editingPacks ? (
+              <div
+                key={p.id}
+                className={`${styles.pack} ${styles.packEditing} ${drag?.from === p.id ? styles.packDragging : ""}`}
+                draggable={confirmDelete !== p.id}
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = "move";
+                  setDrag({ from: p.id, order: packs.map((x) => x.id) });
+                }}
+                onDragEnter={() => moveTo(p.id)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => e.preventDefault()}
+                onDragEnd={finishDrag}
+              >
+                <span className={styles.packHandle} title="Перетащите, чтобы поменять порядок" aria-hidden="true">
+                  ⋮⋮
+                </span>
+                {confirmDelete === p.id ? (
+                  <div className={styles.packConfirm}>
+                    <span>
+                      Удалить пачку «{p.name}»?
+                      {p.count > 0 &&
+                        ` В черновике ${p.count} ${plural(p.count, "пачка", "пачки", "пачек")} — они уберутся.`}
+                    </span>
+                    <span className={styles.packFormActions}>
+                      <button type="button" className={styles.packDelete} onClick={() => deletePack(p.id)}>
+                        Удалить
+                      </button>
+                      <button type="button" className={styles.packCancel} onClick={() => setConfirmDelete(null)}>
+                        Отмена
+                      </button>
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className={`${styles.packText} ${styles.packTextBtn}`}
+                      onClick={() => setPackForm({ name: p.name, sizes: [...p.sizes], editId: p.id })}
+                      title="Изменить название и размеры"
+                    >
+                      <span className={styles.packName}>
+                        Пачка · <b>{p.name}</b>
+                        {p.count > 0 && <span className={styles.packList}> · {p.count} шт. в поставке</span>}
+                      </span>
+                      <span className={styles.packList}>{p.sizes.join(" · ")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.packRemove}
+                      onClick={() => setConfirmDelete(p.id)}
+                      aria-label={`Удалить пачку ${p.name}`}
+                      title="Удалить пачку"
+                    >
+                      ✕
+                    </button>
+                  </>
+                )}
+              </div>
+            ) : (
             <div key={p.id} className={`${styles.pack} ${p.count > 0 ? styles.filled : ""}`}>
               <div className={styles.packText}>
                 <span className={styles.packName}>
@@ -286,7 +425,8 @@ export function DeliveryLineCard({ line, models, categories, onChange, onRemove 
                 </button>
               </div>
             </div>
-          ))}
+            ),
+          )}
         </div>
       )}
 

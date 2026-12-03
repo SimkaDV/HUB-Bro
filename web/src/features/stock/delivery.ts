@@ -51,10 +51,10 @@ export const sizeQty = (line: DeliveryLine, size: string) => packQty(line, size)
 
 export const lineQty = (line: DeliveryLine) => line.sizes.reduce((sum, s) => sum + sizeQty(line, s), 0);
 
-/** Что мешает собрать пачку; null — можно. */
-export function packProblem(line: DeliveryLine, models: Model[], name: string, sizes: string[]): string | null {
+/** Что мешает собрать пачку; null — можно. exceptId — правим эту пачку, её название не считается занятым. */
+export function packProblem(line: DeliveryLine, models: Model[], name: string, sizes: string[], exceptId?: string): string | null {
   const model = models.find((m) => m.id === line.modelId);
-  const taken = [...(model?.packs ?? []), ...linePacks(line)].map((p) => p.name.toLowerCase());
+  const taken = [...(model?.packs ?? []), ...linePacks(line)].filter((p) => p.id !== exceptId).map((p) => p.name.toLowerCase());
   if (!name.trim()) return "Впишите название пачки";
   if (taken.includes(name.trim().toLowerCase())) return "Такая пачка уже есть";
   if (sizes.length < 2) return "Отметьте хотя бы два размера";
@@ -65,6 +65,48 @@ export function packProblem(line: DeliveryLine, models: Model[], name: string, s
 export function addPack(line: DeliveryLine, name: string, sizes: string[]): DeliveryLine {
   const pack: DeliveryPack = { id: newId(), name: name.trim(), sizes: line.sizes.filter((s) => sizes.includes(s)), count: 0, fresh: true };
   return { ...line, packs: [...linePacks(line), pack] };
+}
+
+/** Размеры, из которых можно собрать или поправить пачку: карточки и самой пачки, в порядке карточки. */
+export const packSizeChoices = (line: DeliveryLine, pack?: Pack) =>
+  [...line.sizes, ...(pack?.sizes ?? []).filter((s) => !line.sizes.includes(s))];
+
+/** Поправить название и состав пачки; сколько пачек пришло — остаётся. */
+export function editPack(line: DeliveryLine, id: string, name: string, sizes: string[]): DeliveryLine {
+  const pack = linePacks(line).find((p) => p.id === id);
+  if (!pack) return line;
+  const order = packSizeChoices(line, pack);
+  const next = { ...pack, name: name.trim(), sizes: order.filter((s) => sizes.includes(s)) };
+  // Размер пачки, которого нет в карточке, возвращаем в сетку, если пачки уже пришли.
+  const missing = next.count > 0 ? next.sizes.filter((s) => !line.sizes.includes(s)) : [];
+  return {
+    ...line,
+    sizes: missing.length ? [...line.sizes, ...missing].sort(compareSizes) : line.sizes,
+    packs: linePacks(line).map((p) => (p.id === id ? next : p)),
+  };
+}
+
+/** Убрать пачку из карточки: её штуки уходят вместе с ней. */
+export const removePack = (line: DeliveryLine, id: string): DeliveryLine => ({
+  ...line,
+  packs: linePacks(line).filter((p) => p.id !== id),
+});
+
+export const reorderPacks = (line: DeliveryLine, ids: string[]): DeliveryLine => ({
+  ...line,
+  packs: ids.map((id) => linePacks(line).find((p) => p.id === id)!).filter(Boolean),
+});
+
+/**
+ * Пачки модели после правки в карточке: у модели остаются только её пачки (собранные в этой поставке — ещё нет),
+ * в порядке карточки; пачки модели, которых нет в карточке, — в конце.
+ */
+export function modelPacksAfter(model: Model, line: DeliveryLine, removedId?: string): Pack[] {
+  const have = (model.packs ?? []).filter((p) => p.id !== removedId);
+  const fromLine = linePacks(line)
+    .filter((p) => have.some((h) => h.id === p.id))
+    .map(({ id, name, sizes }) => ({ id, name, sizes }));
+  return [...fromLine, ...have.filter((h) => !fromLine.some((p) => p.id === h.id))];
 }
 
 /** Пачки, которые надо сохранить у модели: собранные в поставке и которых у неё ещё нет. */

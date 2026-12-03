@@ -65,6 +65,26 @@ export type Model = {
   code?: string;
   /** Пачки модели: собираются в «+ Поставке», переименовать и удалить — в настройках модели. */
   packs?: Pack[];
+  /** Списания со склада, включая отменённые. Ничего не удаляется. */
+  writeOffs?: WriteOff[];
+};
+
+export type WriteOffReason = "mistake" | "defect" | "lost" | "other";
+
+/** Списание: штуки одной поставки одного размера ушли из учёта. Отмена возвращает их на полку той же поставки. */
+export type WriteOff = {
+  id: string;
+  size: string;
+  batchId: string;
+  qty: number;
+  reason: WriteOffReason;
+  /** Текст причины; обязателен для «Другое». */
+  note?: string;
+  at: string;
+  /** Заказы, у которых сняли резерв: на полке не хватило штук. */
+  orders?: string[];
+  cancelledAt?: string;
+  cancelNote?: string;
 };
 
 /** Пачка: готовый набор размеров, всегда по одной штуке каждого. Нужна только для ввода поставки. */
