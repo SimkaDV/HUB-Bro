@@ -102,7 +102,18 @@
 .sizeEditor { margin-top: var(--space-4); }
 
 /* Без размера — заголовок в цвет проблемы, чтобы бросался в глаза. */
-.alertTitle { display: block; color: var(--danger-text); font-weight: 600; margin-bottom: var(--space-1); }
+.alertTitle {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  margin-bottom: var(--space-2);
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-weight: 600;
+}
 
 .sizes {
   display: flex;
