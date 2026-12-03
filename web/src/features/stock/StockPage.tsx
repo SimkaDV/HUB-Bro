@@ -3,7 +3,7 @@ import { Button, Card, PageHeader } from "@/shared/ui";
 import { DeliveryDialog } from "./DeliveryDialog/DeliveryDialog";
 import { isModelVisible, lineQty } from "./delivery";
 import { HistoryView } from "./HistoryView/HistoryView";
-import { resolveThresholds, StockSettingsContext } from "./settings";
+import { resolveThresholds, StockSettingsContext, type WriteOffInput } from "./settings";
 import { SettingsView } from "./SettingsView/SettingsView";
 import { StockOverview } from "./StockOverview/StockOverview";
 import { useStockStore } from "./store";
@@ -22,7 +22,16 @@ export default function StockPage() {
   const notify = (text: string) => setToast({ id: Date.now(), text });
 
   const settings = useMemo(
-    () => ({ thresholdsFor: (m: Parameters<typeof resolveThresholds>[0]) => resolveThresholds(m, store.categories), display: store.display }),
+    () => ({
+      thresholdsFor: (m: Parameters<typeof resolveThresholds>[0]) => resolveThresholds(m, store.categories),
+      display: store.display,
+      writeOff: (modelId: string, input: WriteOffInput) => {
+        store.writeOff(modelId, input);
+        notify(`Списано: ${input.qty} шт.`);
+      },
+    }),
+    // store.writeOff пишет в общее состояние и не зависит от рендера.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [store.categories, store.display],
   );
 
@@ -81,6 +90,10 @@ export default function StockPage() {
           <HistoryView
             models={store.models}
             log={store.log}
+            onCancelWriteOff={(modelId, id, note) => {
+              store.cancelWriteOff(modelId, id, note);
+              notify("Списание отменено, штуки вернулись на полку");
+            }}
             onCancel={(modelId, batchId) => {
               store.cancelDelivery(modelId, batchId);
               notify("Поставка отменена, остатки убраны со склада");

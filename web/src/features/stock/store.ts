@@ -2,6 +2,7 @@ import { newId } from "@/shared/lib/id";
 import { ensureCategories, stockStore, useStock, type StockState } from "@/shared/stock";
 import type { DeliveryDraft, DeliveryInput } from "@/shared/stock";
 import { applyDelivery, cancelDelivery } from "./delivery";
+import { applyWriteOff, cancelWriteOff } from "./writeoff";
 
 // Действия экрана склада. Само состояние общее (shared/stock): его же читает и меняет комплектация.
 // Хранится в браузере и на сервере (shared/lib/sync.ts).
@@ -30,6 +31,14 @@ export function useStockStore() {
 
     cancelDelivery(modelId: string, batchId: string) {
       setState((s) => ({ ...s, models: cancelDelivery(s.models, modelId, batchId) }));
+    },
+
+    writeOff(modelId: string, input: Parameters<typeof applyWriteOff>[2]) {
+      setState((s) => ({ ...s, models: applyWriteOff(s.models, modelId, input) }));
+    },
+
+    cancelWriteOff(modelId: string, writeOffId: string, note: string) {
+      setState((s) => ({ ...s, models: cancelWriteOff(s.models, modelId, writeOffId, note) }));
     },
 
     /** Изменение настроек: применяет правку и пишет запись в историю. */

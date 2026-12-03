@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import { DEFAULT_DISPLAY, DEFAULT_THRESHOLDS, onHand } from "@/shared/stock";
-import type { Category, DisplaySettings, Model, Thresholds } from "@/shared/stock";
+import type { Category, DisplaySettings, Model, Thresholds, WriteOffReason } from "@/shared/stock";
 
 // Настройки склада: пороги, архив, скрытые размеры, категории. Описание — docs/WAREHOUSE.md, «Настройки».
 
@@ -45,7 +45,11 @@ export const nameTaken = (name: string, names: string[]) =>
 export type StockSettings = {
   thresholdsFor: (m: Model) => Thresholds;
   display: DisplaySettings;
+  /** Списать со склада (раздел 10 WAREHOUSE.md). Нет — кнопки «Списать» не показываем. */
+  writeOff?: (modelId: string, input: WriteOffInput) => void;
 };
+
+export type WriteOffInput = { size: string; batchId: string; qty: number; reason: WriteOffReason; note: string };
 
 export const StockSettingsContext = createContext<StockSettings>({
   thresholdsFor: () => DEFAULT_THRESHOLDS,
