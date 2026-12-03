@@ -20,7 +20,7 @@ import {
   unitPrice,
 } from "../delivery";
 import { formatRub } from "@/shared/stock";
-import type { Category, DeliveryDraft, DeliveryInput, Model } from "@/shared/stock";
+import type { Category, DeliveryDraft, DeliveryInput, Model, Pack } from "@/shared/stock";
 import styles from "./DeliveryDialog.module.css";
 
 type Props = {
@@ -31,6 +31,7 @@ type Props = {
   onSaveDraft: (input: DeliveryInput, draftId?: string) => string;
   onDeleteDraft: (id: string) => void;
   onClose: () => void;
+  onModelPacks?: (modelId: string, packs: Pack[], text: string) => void;
 };
 
 // Длительность выезда/уезда панели, как в DeliveryDialog.module.css.
@@ -38,7 +39,7 @@ const SLIDE_MS = 240;
 
 const emptyInput = (): DeliveryInput => ({ date: todayIso(), from: "", lines: [] });
 
-export function DeliveryDialog({ models, categories, drafts, onSubmit, onSaveDraft, onDeleteDraft, onClose }: Props) {
+export function DeliveryDialog({ models, categories, drafts, onSubmit, onSaveDraft, onDeleteDraft, onClose, onModelPacks }: Props) {
   const [input, setInput] = useState<DeliveryInput>(emptyInput);
   const [draftId, setDraftId] = useState<string>();
   const [saved, setSaved] = useState(() => JSON.stringify(emptyInput()));
@@ -214,6 +215,7 @@ export function DeliveryDialog({ models, categories, drafts, onSubmit, onSaveDra
                   categories={categories}
                   onChange={(next) => update({ lines: input.lines.map((l) => (l.key === line.key ? next : l)) })}
                   onRemove={() => update({ lines: input.lines.filter((l) => l.key !== line.key) })}
+                  onModelPacks={onModelPacks}
                 />
               ))}
             </div>

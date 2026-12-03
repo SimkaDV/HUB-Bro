@@ -127,6 +127,12 @@ export default function StockPage() {
           onSaveDraft={store.saveDraft}
           onDeleteDraft={store.deleteDraft}
           onClose={() => setDeliveryOpen(false)}
+          onModelPacks={(modelId, packs, text) => {
+            store.changeSettings(text, (st) => ({
+              models: st.models.map((m) => (m.id === modelId ? { ...m, packs } : m)),
+            }));
+            notify("Сохранено");
+          }}
         />
       )}
 
