@@ -261,8 +261,7 @@ export function DeliveryLineCard({ line, models, categories, onChange, onRemove,
       {packForm && (
         <div className={styles.packForm}>
           <span className={styles.packFormTitle}>{editedPack ? `Пачка «${editedPack.name}»` : "Новая пачка"}</span>
-          <input
-            className={styles.addSizeInput}
+          <Input
             placeholder="Название, например Стандарт"
             aria-label="Название пачки"
             autoFocus
