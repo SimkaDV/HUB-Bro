@@ -2,6 +2,7 @@
 // Холст после renderLabel — ровно то, что выйдет на бумаге: его же показываем в превью и шлём принтеру.
 // Раскладка — docs/SETTINGS.md, «Бирка».
 import { formatDispatch } from "@/shared/orders";
+import qrcode from "qrcode-generator";
 import { code128Bars, code128Width } from "./code128";
 import { DOTS_PER_MM, type LabelLayout, type PrinterSettings } from "./settings";
 
@@ -17,6 +18,8 @@ export type LabelData = {
   dispatchNumber?: string;
   /** Служба доставки, подписью: «Авито», «Почта». */
   service: string;
+  /** Номер отправления квадратным QR вместо штрихкода: так у 5Post — их сканер Code128 не берёт. */
+  qr?: boolean;
 };
 
 /** Пример для превью и пробной печати. */
@@ -39,9 +42,17 @@ export function shortNumber(orderId: string, code?: string) {
 const BASE_W = 320;
 const BASE_H = 464;
 const PAD = 14;
-const LOGO = 112; // 14 мм
+const LOGO = 112; // 14 мм, в раскладке «С названием»
+/** Лого в раскладке «Без названия»: вписываем в этот прямоугольник сверху по центру. */
+const LOGO_TOP = 10;
+const LOGO_BIG = 124;
 const BARCODE_TOP = 268;
-const BARCODE_H = 112;
+const BARCODE_H = 108;
+/** Номер отправления под кодом и служба под ним. */
+const DISPATCH_Y = BARCODE_TOP + BARCODE_H + 32;
+const SERVICE_Y = DISPATCH_Y + 32;
+/** Пятна логотипа меньше этой площади (в точках принтера) не печатаем: брызги принтер всё равно размажет. */
+const SPECK = 12;
 /** Белые поля штрихкода по бокам, в точках принтера: 2,5 мм — меньше сканер может не взять. */
 const QUIET = Math.ceil(2.5 * DOTS_PER_MM);
 /** Модуль штрихкода не шире 3 точек: шире не нужно, а 1 точка — уже на грани читаемости. */
@@ -134,6 +145,19 @@ function drawBarcode(ctx: CanvasRenderingContext2D, text: string | undefined, wi
   });
 }
 
+/** QR в точках принтера: модуль — целое число точек, квадрат по центру места штрихкода. */
+function drawQr(ctx: CanvasRenderingContext2D, text: string, width: number, top: number, height: number) {
+  const qr = qrcode(0, "M");
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount();
+  const module = Math.max(1, Math.floor(height / n));
+  const x0 = Math.round((width - n * module) / 2);
+  const y0 = top + Math.round((height - n * module) / 2);
+  for (let r = 0; r < n; r++)
+    for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect(x0 + c * module, y0 + r * module, module, module);
+}
+
 /** Рисует бирку и возвращает чёрно-белый холст в точках принтера. */
 export async function renderLabel(data: LabelData, settings: PrinterSettings): Promise<HTMLCanvasElement> {
   const [logo] = await Promise.all([loadLogo(), loadFonts()]);
@@ -156,7 +180,11 @@ export async function renderLabel(data: LabelData, settings: PrinterSettings): P
   const number = shortNumber(data.orderId, data.code);
 
   // Штрихкод рисуем в точках принтера, без масштаба раскладки.
-  drawBarcode(ctx, data.dispatchNumber, width, Math.round(oy + BARCODE_TOP * k), Math.round(BARCODE_H * k), k);
+  const codeTop = Math.round(oy + BARCODE_TOP * k);
+  const codeH = Math.round(BARCODE_H * k);
+  if (data.qr && data.dispatchNumber) drawQr(ctx, data.dispatchNumber, width, codeTop, codeH);
+  else drawBarcode(ctx, data.dispatchNumber, width, codeTop, codeH, k);
+  let logoBox: [number, number, number, number] | null = null;
 
   ctx.save();
   ctx.translate(ox, oy);
@@ -164,7 +192,7 @@ export async function renderLabel(data: LabelData, settings: PrinterSettings): P
 
   if (layout === "full") {
     // Лого слева, рядом название товара, под лого номер.
-    if (logo) ctx.drawImage(logo, PAD, PAD, LOGO, LOGO);
+    if (logo) logoBox = drawLogo(ctx, logo, PAD, PAD, LOGO, LOGO);
     const nameX = PAD + LOGO + 12;
     drawName(ctx, data.product, nameX, PAD, BASE_W - nameX - PAD, LOGO);
     ctx.textBaseline = "alphabetic";
@@ -173,8 +201,8 @@ export async function renderLabel(data: LabelData, settings: PrinterSettings): P
     drawSize(ctx, data.size, 216, 108, inner);
   } else {
     // Без названия: лого по центру, размер, под ним номер.
-    if (logo) ctx.drawImage(logo, (BASE_W - LOGO) / 2, PAD, LOGO, LOGO);
-    drawSize(ctx, data.size, 184, 92, inner);
+    if (logo) logoBox = drawLogo(ctx, logo, (BASE_W - LOGO_BIG) / 2, LOGO_TOP, LOGO_BIG, LOGO_BIG);
+    drawSize(ctx, data.size, 188, 92, inner);
     ctx.textBaseline = "alphabetic";
     fitFont(ctx, number, 600, 26, 14, inner);
     ctx.fillText(number, PAD, BARCODE_TOP - 10);
@@ -186,13 +214,17 @@ export async function renderLabel(data: LabelData, settings: PrinterSettings): P
   if (data.dispatchNumber) {
     const dispatch = formatDispatch(data.dispatchNumber);
     fitFont(ctx, dispatch, 600, 34, 16, inner);
-    ctx.fillText(dispatch, BASE_W / 2, BARCODE_TOP + BARCODE_H + 34);
+    ctx.fillText(dispatch, BASE_W / 2, DISPATCH_Y);
   }
   fitFont(ctx, data.service, 600, 26, 14, inner);
-  ctx.fillText(data.service, BASE_W / 2, BASE_H - PAD - 2);
+  ctx.fillText(data.service, BASE_W / 2, SERVICE_Y);
   ctx.restore();
 
   toBlackAndWhite(ctx, width, height);
+  if (logoBox) {
+    const [x, y, w, h] = logoBox;
+    removeSpecks(ctx, Math.floor(ox + x * k), Math.floor(oy + y * k), Math.ceil(w * k), Math.ceil(h * k));
+  }
   return canvas;
 }
 
@@ -216,4 +248,45 @@ function toBlackAndWhite(ctx: CanvasRenderingContext2D, width: number, height: n
     px[i + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
+}
+
+/** Лого вписываем в прямоугольник с сохранением пропорций, по центру. Возвращает, где оно легло. */
+function drawLogo(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number) {
+  const s = Math.min(w / img.naturalWidth, h / img.naturalHeight);
+  const dw = img.naturalWidth * s;
+  const dh = img.naturalHeight * s;
+  const box: [number, number, number, number] = [x + (w - dw) / 2, y, dw, dh];
+  ctx.drawImage(img, ...box);
+  return box;
+}
+
+/** Стирает в прямоугольнике чёрные пятна меньше SPECK точек (связность по 8 соседям). Холст уже чёрно-белый. */
+function removeSpecks(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  if (w <= 0 || h <= 0) return;
+  const img = ctx.getImageData(x, y, w, h);
+  const px = img.data;
+  const seen = new Uint8Array(w * h);
+  const dark = (i: number) => px[i * 4] === 0;
+  for (let start = 0; start < w * h; start++) {
+    if (seen[start] || !dark(start)) continue;
+    const blob = [start];
+    seen[start] = 1;
+    for (let j = 0; j < blob.length; j++) {
+      const cx = blob[j] % w;
+      const cy = (blob[j] - cx) / w;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+          const ni = ny * w + nx;
+          if (!seen[ni] && dark(ni)) {
+            seen[ni] = 1;
+            blob.push(ni);
+          }
+        }
+    }
+    if (blob.length < SPECK) for (const i of blob) px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = 255;
+  }
+  ctx.putImageData(img, x, y);
 }
