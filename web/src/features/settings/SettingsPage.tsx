@@ -89,7 +89,14 @@ export default function SettingsPage() {
         >
           <ClearData />
         </SettingsSection>
+        <p className={styles.version}>{versionLine()}</p>
       </div>
     </>
   );
+}
+
+// «HUB BRO 0.1.0 · сборка 03.12.2026 14:20 · a1b2c3d» — хеш есть только в сборке на Vercel.
+function versionLine() {
+  const built = new Date(__BUILD_TIME__).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" }).replace(",", "");
+  return [`HUB BRO ${__APP_VERSION__}`, `сборка ${built}`, __BUILD_COMMIT__].filter(Boolean).join(" · ");
 }
