@@ -42,9 +42,7 @@ export function ProblemList({ orders, models, open, onToggle }: Props) {
   const all = !filter.problems.length && !filter.services.length && !filter.products.length;
 
   const group = (caption: string, key: keyof Filter, values: string[], label: (v: string) => string, of: (o: Order) => string | undefined) => (
-    <div className={styles.filterRow}>
-      <span className={styles.caption}>{caption}</span>
-      <div className={styles.sizes} role="group" aria-label={caption}>
+    <span role="group" aria-label={caption} className={styles.group}>
         {values.map((v) => (
           <FilterChip
             key={v}
@@ -54,8 +52,7 @@ export function ProblemList({ orders, models, open, onToggle }: Props) {
             onClick={() => setFilter({ ...filter, [key]: toggle(filter[key], v) })}
           />
         ))}
-      </div>
-    </div>
+    </span>
   );
 
   return (
@@ -70,9 +67,7 @@ export function ProblemList({ orders, models, open, onToggle }: Props) {
       </button>
       <Collapse open={open}>
         <div className={styles.filter}>
-          <div className={styles.sizes}>
-            <FilterChip label="Показать все" count={orders.length} selected={all} onClick={() => setFilter(NO_FILTER)} />
-          </div>
+          <FilterChip label="Показать все" count={orders.length} selected={all} onClick={() => setFilter(NO_FILTER)} />
           {group("Проблема", "problems", problems, (v) => PROBLEM_LABEL[v as OrderProblem], (o) => o.problem)}
           {group("Служба", "services", services, (v) => SERVICE_LABEL[v as Order["service"]], (o) => o.service)}
           {group("Товар", "products", products, (v) => v, (o) => o.product)}
