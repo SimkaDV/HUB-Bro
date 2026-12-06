@@ -33,12 +33,12 @@ export function DisplaySettingsPanel({ display, change }: Props) {
           type="checkbox"
           checked={display.showIncoming}
           onChange={(e) =>
-            set("showIncoming", e.target.checked, e.target.checked ? "«+N» возвратов в пути показывается" : "«+N» возвратов в пути скрыт")
+            set("showIncoming", e.target.checked, e.target.checked ? "«+N» возвратов показывается" : "«+N» возвратов скрыт")
           }
         />
         <span>
-          <b>«+N» — возвраты, которые едут к нам</b>
-          <small>Мелкая цифра рядом с остатком на чипе.</small>
+          <b>«+N» — возвраты: едут к нам или ждут разбора</b>
+          <small>Мелкая цифра рядом с остатком на чипе. Разобрали возврат «На полку» — он уже в остатке.</small>
         </span>
       </label>
 

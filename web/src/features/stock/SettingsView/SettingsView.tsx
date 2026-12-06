@@ -4,6 +4,7 @@ import { CategorySettingsCard } from "../CategorySettingsCard/CategorySettingsCa
 import { newId } from "../delivery";
 import { DisplaySettingsPanel } from "../DisplaySettingsPanel/DisplaySettingsPanel";
 import { ModelSettingsCard } from "../ModelSettingsCard/ModelSettingsCard";
+import { OldReturnsCard } from "../OldReturnsCard/OldReturnsCard";
 import { nameTaken } from "../settings";
 import { DEFAULT_THRESHOLDS } from "@/shared/stock";
 import type { ChangeSettings } from "../store";
@@ -45,6 +46,8 @@ export function SettingsView({ models, categories, display, change }: Props) {
           </button>
         ))}
       </div>
+
+      <OldReturnsCard change={change} />
 
       <div className={styles.section} key={section}>
         {section === "models" && (

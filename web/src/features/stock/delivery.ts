@@ -234,7 +234,9 @@ export function canCancel(model: Model, batch: Batch) {
   const onShelf = (size: string) =>
     model.sizes.find((s) => s.size === size)?.stock.find((x) => x.batchId === batch.id)?.qty ?? 0;
   const used = model.sizes.some((s) => s.units.some((u) => u.batchId === batch.id));
-  return !used && batch.delivered.every((d) => onShelf(d.size) === d.qty);
+  // Брак из возврата полку не уменьшает, но джинса из поставки ушла — отменять нельзя.
+  const writtenOff = model.writeOffs?.some((w) => w.batchId === batch.id && !w.cancelledAt);
+  return !used && !writtenOff && batch.delivered.every((d) => onShelf(d.size) === d.qty);
 }
 
 export function cancelDelivery(models: Model[], modelId: string, batchId: string, now = new Date().toISOString()) {

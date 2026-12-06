@@ -5,6 +5,7 @@ import { UnitRow } from "../UnitRow/UnitRow";
 import { useStockSettings } from "../settings";
 import { WriteOffForm } from "../WriteOffForm/WriteOffForm";
 import { writeOffSources } from "../writeoff";
+import { settleReturn } from "@/shared/orders";
 import { formatRub, HIDDEN_STATUSES, summarize, VISIBLE_STATUSES } from "@/shared/stock";
 import type { Model, SizeStock, Unit, UnitStatus } from "@/shared/stock";
 import styles from "./SizeRow.module.css";
@@ -57,10 +58,18 @@ export function SizeRow({ model, sizeStock, focusNonce }: Props) {
   const summary = [
     count("reserve") && `${count("reserve")} в резерве`,
     count("returnStock") && `${count("returnStock")} возврат разобрать`,
+    count("returnTransit") && `${count("returnTransit")} возврат едет`,
   ].filter(Boolean);
 
   const unitRow = (u: Unit) => (
-    <UnitRow key={u.order} unit={u} batch={batch(u.batchId)} modelName={model.name} size={sizeStock.size} />
+    <UnitRow
+      key={u.order}
+      unit={u}
+      batch={batch(u.batchId)}
+      modelName={model.name}
+      size={sizeStock.size}
+      onSettle={u.status === "returnStock" ? (verdict) => settleReturn(u.order, verdict) : undefined}
+    />
   );
 
   return (

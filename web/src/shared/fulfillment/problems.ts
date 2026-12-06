@@ -10,7 +10,7 @@ export function problemHint(o: Order, models: Model[]): string {
   if (o.problem === "noSize") return "Выберите размер из чата с покупателем";
   const units = model.sizes.find((s) => s.size === o.size)?.units ?? [];
   const toCheck = units.find((u) => u.status === "returnStock");
-  if (toCheck) return `Есть возврат на разбор: заказ №${toCheck.order} — разберите его на полку`;
+  if (toCheck) return `Есть возврат на разбор: заказ №${toCheck.order} — на складе нажмите «На полку»`;
   const coming = units.find((u) => u.status === "returnTransit");
   if (coming) return `Едет возврат: заказ №${coming.order} — дождитесь или докупите ${o.size}`;
   return `Докупить: ${o.product}, ${o.size}`;
