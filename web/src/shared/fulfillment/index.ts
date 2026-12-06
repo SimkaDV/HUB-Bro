@@ -8,4 +8,4 @@ export { batchesStore, cancelBatch, createBatch, markPrinted, markReprinted, mar
 export { DEFAULT_SERVICE_ORDER, serviceOrderStore, setServiceOrder, useServiceOrder } from "./serviceOrder";
 export { QueueFilter } from "./QueueFilter/QueueFilter";
 export { ProblemList } from "./ProblemList/ProblemList";
-export { problemHint } from "./problems";
+export { isOldProblem, problemHint } from "./problems";

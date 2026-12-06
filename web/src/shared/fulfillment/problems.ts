@@ -15,3 +15,9 @@ export function problemHint(o: Order, models: Model[]): string {
   if (coming) return `Едет возврат: заказ №${coming.order} — дождитесь или докупите ${o.size}`;
   return `Докупить: ${o.product}, ${o.size}`;
 }
+
+/**
+ * Старый заказ с пометкой: уже «Завершён», а размера нет (или товар не выбран). В очередь не идёт, разбирается
+ * в «Проблемах» отдельным свёрнутым блоком «Старые без размера». ORDERS.md, раздел 6.
+ */
+export const isOldProblem = (o: Order) => o.status === "completed" && o.problem !== undefined;
