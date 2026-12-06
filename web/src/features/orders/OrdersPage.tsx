@@ -47,11 +47,11 @@ export default function OrdersPage() {
           <>
             <Button
               variant="secondary"
-              disabled={avito.collecting}
+              disabled={avito.collecting || !!avito.status?.running}
               title={avito.version ? undefined : "Расширение не отвечает — Настройки → Расширение Авито"}
               onClick={collectFromAvito}
             >
-              {avito.collecting ? "Подтягиваю…" : "Подтянуть из Авито"}
+              {avito.collecting || avito.status?.running ? "Сверяю…" : "Подтянуть из Авито"}
             </Button>
             <Input
               type="search"

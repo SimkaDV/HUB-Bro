@@ -24,8 +24,11 @@ export function buyoutDay(o: Order): Day | undefined {
   return at ? toDay(at) : orderDay(o);
 }
 
-/** Комиссия Авито = price − payout. Нет одной из цифр — undefined. */
-export const commission = (o: Order) => (o.price != null && o.payout != null ? o.price - o.payout : undefined);
+/**
+ * Комиссия Авито: из карточки заказа (`commission`, строка «Комиссия за продажу…»), если расширение её дочитало;
+ * иначе price − payout. Нет ни того, ни другого — undefined.
+ */
+export const commission = (o: Order) => o.commission ?? (o.price != null && o.payout != null ? o.price - o.payout : undefined);
 
 /** Где лежит себестоимость: заказ → цена за штуку поставки его джинсы. */
 export type CostIndex = Map<string, { cost: number; exact: boolean }>;

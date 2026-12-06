@@ -4,6 +4,48 @@ import { mergeAvitoBatch, ordersStore, parseAvitoBatch, type AvitoBatch, type Im
 // Связь с расширением «HUB BRO — заказы Авито» (папка extension/) и приём пачек заказов.
 // Нужна заказам и настройкам, поэтому в shared. Описание — docs/EXTENSION.md.
 
+/** Настройки сверки — живут в расширении, меняются из кабинета (Настройки → Расширение Авито). */
+export type AvitoSyncSettings = {
+  /** Сверять самим раз в `intervalMin` минут (chrome.alarms в фоне расширения). */
+  autoSync: boolean;
+  intervalMin: number;
+  /** Сколько карточек заказов дочитывать за прогон. */
+  cardsPerRun: number;
+};
+
+export type AvitoRunStats = { requests: number; limited: number; waitedSec: number; secs?: number };
+
+/** Последний прогон сверки в расширении. */
+export type AvitoLastRun = {
+  at: string;
+  /** auto — сама по будильнику, hub — кнопка в кабинете, avito — кнопка на плашке Авито. */
+  trigger: "auto" | "hub" | "avito";
+  /** worker — из фона расширения, tab — во вкладке Авито. */
+  transport?: "worker" | "tab";
+  ok: boolean;
+  /** Пропустили: фон не пустили к Авито, а вкладки Авито нет. */
+  skipped?: boolean;
+  error?: string;
+  stats?: AvitoRunStats;
+  account?: string;
+  orders?: number;
+  cardsRead?: number;
+  cardsLeft?: number;
+};
+
+export type AvitoDayStats = { runs: number; requests: number; limited: number; waitedSec: number; cards: number; cardsLeft?: number };
+
+/** Что расширение (0.3.0+) рассказывает о сверке. */
+export type AvitoExtStatus = {
+  settings: AvitoSyncSettings;
+  last: AvitoLastRun | null;
+  /** Счётчики по дням, ключ YYYY-MM-DD, до 14 дней. */
+  days: Record<string, AvitoDayStats>;
+  running: { trigger: string; startedAt: string; progress?: string } | null;
+  /** Когда следующая автосверка, ISO. */
+  nextAt: string | null;
+};
+
 export type AvitoLink = {
   /** Версия расширения; нет — расширение не отвечает (не установлено или выключено). */
   version?: string;
@@ -12,6 +54,8 @@ export type AvitoLink = {
   error?: string;
   /** Итог последнего приёма. */
   last?: ImportReport & { at: string };
+  /** Статус сверки и счётчики из расширения; нет — расширение старее 0.3.0. */
+  status?: AvitoExtStatus;
 };
 
 let state: AvitoLink = { collecting: false };
@@ -57,7 +101,14 @@ export function importAvitoText(text: string): ImportReport | string {
   return importAvitoBatch(batch);
 }
 
-/** Кнопка «Подтянуть из Авито»: расширение само сходит в кабинет Авито и пришлёт пачку. */
+/** Меняет настройки сверки в расширении; оно ответит новым статусом. */
+export function saveAvitoSyncSettings(patch: Partial<AvitoSyncSettings>) {
+  if (!state.status) return;
+  set({ status: { ...state.status, settings: { ...state.status.settings, ...patch } } });
+  toExt({ type: "settings", settings: patch });
+}
+
+/** Кнопка «Подтянуть из Авито»: расширение делает полную сверку с кабинетом Авито и пришлёт пачку. */
 export function collectFromAvito() {
   if (!state.version) {
     set({ error: "Расширение не отвечает — установите его (Настройки → Расширение Авито)" });
@@ -72,7 +123,9 @@ export function startAvitoBridge() {
   window.addEventListener("message", (e) => {
     if (e.source !== window || e.origin !== location.origin || e.data?.source !== "hubbro-ext") return;
     const msg = e.data;
-    if (msg.type === "ready") set({ version: msg.version }); else if (msg.type === "progress") set({ progress: msg.text });
+    if (msg.type === "ready") set({ version: msg.version });
+    else if (msg.type === "status") set({ status: msg.status });
+    else if (msg.type === "progress") set({ progress: msg.text });
     else if (msg.type === "error") set({ collecting: false, progress: undefined, error: msg.message });
     else if (msg.type === "batch") {
       const batch = parseAvitoBatch(msg.batch);
@@ -96,8 +149,11 @@ export function reportWarnings(r: ImportReport): string[] {
     r.skipped.length ? `Не взяли — служба, которой у нас нет: ${list(r.skipped)}` : "",
     r.unknownStatus.length ? `Незнакомый статус Авито, статус не меняли: ${list(r.unknownStatus)}` : "",
     r.multiItem.length ? `Несколько товаров в заказе (у нас одна джинса): ${list(r.multiItem)}` : "",
-    r.missingDetails
-      ? `Не дочитали карточки ${r.missingDetails} заказов (Авито не любит частые запросы) — подтяните ещё раз через пару минут`
-      : "",
+    r.stopped ? `Карточки остановились раньше: ${r.stopped}` : "",
   ].filter(Boolean);
+}
+
+/** Тихая строка под итогом: сколько карточек ещё дочитывается фоном. */
+export function reportQueue(r: ImportReport): string {
+  return r.missingDetails ? `Карточки заказов (цена, объявление, номер отправления) дочитываются фоном: осталось ${r.missingDetails}` : "";
 }

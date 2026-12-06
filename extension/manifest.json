@@ -1,21 +1,45 @@
 {
   "manifest_version": 3,
   "name": "HUB BRO — заказы Авито",
-  "version": "0.2.0",
-  "description": "Собирает заказы из кабинета Авито и передаёт их в кабинет HUB BRO.",
-  "permissions": ["storage", "scripting", "tabs"],
-  "host_permissions": ["https://www.avito.ru/*", "https://m.avito.ru/*", "https://hub-bro.vercel.app/*", "http://localhost:5173/*"],
-  "background": { "service_worker": "background.js" },
+  "version": "0.3.0",
+  "description": "Сверяет заказы с кабинетом Авито (по кнопке и сама раз в N минут) и передаёт их в кабинет HUB BRO.",
+  "permissions": [
+    "storage",
+    "scripting",
+    "tabs",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://www.avito.ru/*",
+    "https://m.avito.ru/*",
+    "https://hub-bro.vercel.app/*",
+    "http://localhost:5173/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
-      "matches": ["https://www.avito.ru/orders*", "https://m.avito.ru/orders*"],
-      "js": ["avito/collect.js", "avito/button.js"]
+      "matches": [
+        "https://www.avito.ru/orders*",
+        "https://m.avito.ru/orders*"
+      ],
+      "js": [
+        "avito/button.js"
+      ]
     },
     {
-      "matches": ["https://hub-bro.vercel.app/*", "http://localhost:5173/*"],
-      "js": ["hub.js"],
+      "matches": [
+        "https://hub-bro.vercel.app/*",
+        "http://localhost:5173/*"
+      ],
+      "js": [
+        "hub.js"
+      ],
       "run_at": "document_start"
     }
   ],
-  "icons": { "128": "icon128.png" }
+  "icons": {
+    "128": "icon128.png"
+  }
 }
