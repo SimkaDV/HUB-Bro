@@ -1,0 +1,109 @@
+import type { Model } from "@/shared/stock";
+import { addMonths, daysInMonth, inPeriod, monthOf } from "./dates";
+import type { AdSpend, Day, ExpenseCategory, ExpenseRow, ExpensesState, ManualCategory, Month, Period, Recurring } from "./types";
+
+// Расходы за период: ручные (с размазыванием), постоянные по месяцам, реклама Авито, закупки из поставок.
+// Комиссия в строки расходов приходит из экономики заказов (orders.ts) — её передаёт вызывающий.
+// Описание — docs/ANALYTICS.md, разделы 3–4.
+
+export const CATEGORY_LABEL: Record<ExpenseCategory, string> = {
+  ads: "Реклама",
+  commission: "Комиссия Авито",
+  purchases: "Закупки",
+  salary: "Зарплаты",
+  tokens: "Токены бота",
+  logistics: "Логистика",
+  subscriptions: "Подписки",
+  supplies: "Расходники",
+  equipment: "Оборудование",
+};
+
+export const MANUAL_CATEGORIES: ManualCategory[] = ["salary", "tokens", "logistics", "subscriptions", "supplies", "equipment"];
+
+/** Закупки не входят в прибыль — только в «Деньги» и «Товар». */
+export const NOT_IN_PROFIT = new Set<ExpenseCategory>(["purchases"]);
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const dayIn = (m: Month, day: number): Day => `${m}-${pad(Math.min(day, daysInMonth(m)))}`;
+
+/** Сумма постоянного расхода в месяце: последняя запись истории с `from` ≤ месяца. */
+export function recurringAmount(r: Recurring, m: Month): number | undefined {
+  const sorted = [...r.amounts].sort((a, b) => a.from.localeCompare(b.from));
+  if (!sorted.length || m < sorted[0].from || (r.endMonth && m > r.endMonth)) return undefined;
+  return sorted.filter((a) => a.from <= m).at(-1)?.amount;
+}
+
+/** Начисления постоянного расхода, попавшие в период (не позже `upTo` — будущее не начисляем). */
+export function recurringRows(r: Recurring, p: Period, upTo: Day): ExpenseRow[] {
+  const out: ExpenseRow[] = [];
+  const first = [...r.amounts].sort((a, b) => a.from.localeCompare(b.from))[0]?.from;
+  if (!first) return out;
+  for (let m = monthOf(p.from) > first ? monthOf(p.from) : first; m <= monthOf(p.to); m = addMonths(m, 1)) {
+    const amount = recurringAmount(r, m);
+    const date = dayIn(m, r.day);
+    if (amount == null || date > upTo || !inPeriod(date, p)) continue;
+    out.push({ date, category: r.category, amount, source: "recurring", ref: r.id, note: r.name });
+  }
+  return out;
+}
+
+/** Ручные расходы периода. Размазанный — равными долями 1-го числа каждого месяца (первая доля — в день покупки). */
+export function manualRows(state: ExpensesState, p: Period): ExpenseRow[] {
+  const out: ExpenseRow[] = [];
+  for (const e of state.expenses) {
+    if (e.deletedAt) continue;
+    const n = Math.max(1, Math.floor(e.spreadMonths ?? 1));
+    for (let i = 0; i < n; i++) {
+      const date = i === 0 ? e.date : `${addMonths(monthOf(e.date), i)}-01`;
+      if (inPeriod(date, p)) out.push({ date, category: e.category, amount: e.amount / n, source: "manual", ref: e.id, note: e.note });
+    }
+  }
+  return out;
+}
+
+/** Реклама Авито по дням (сумма по объявлениям за день — одна строка). */
+export function adRows(ads: AdSpend[], p: Period): ExpenseRow[] {
+  const byDay = new Map<Day, number>();
+  for (const a of ads) if (inPeriod(a.date, p)) byDay.set(a.date, (byDay.get(a.date) ?? 0) + a.amount);
+  return [...byDay].map(([date, amount]) => ({ date, category: "ads", amount, source: "avito" }));
+}
+
+/** Закупки — суммы поставок по дате прихода, без отменённых. */
+export function purchaseRows(models: Model[], p: Period): ExpenseRow[] {
+  return models.flatMap((m) =>
+    m.batches
+      .filter((b) => !b.cancelledAt && inPeriod(b.date, p))
+      .map((b) => ({ date: b.date, category: "purchases" as const, amount: b.total, source: "stock" as const, ref: b.id, note: `${m.name} · ${b.name}` })),
+  );
+}
+
+/**
+ * Все строки расходов периода. `commission` — комиссия по выкупам [день, сумма] из экономики заказов.
+ * `upTo` — сегодня: постоянные расходы не начисляем вперёд.
+ */
+export function expenseRows(
+  input: { expenses: ExpensesState; ads: AdSpend[]; models: Model[]; commission: [Day, number][] },
+  p: Period,
+  upTo: Day,
+): ExpenseRow[] {
+  const commissionByDay = new Map<Day, number>();
+  for (const [d, v] of input.commission) if (inPeriod(d, p)) commissionByDay.set(d, (commissionByDay.get(d) ?? 0) + v);
+  return [
+    ...manualRows(input.expenses, p),
+    ...input.expenses.recurring.flatMap((r) => recurringRows(r, p, upTo)),
+    ...adRows(input.ads, p),
+    ...[...commissionByDay].map(([date, amount]) => ({ date, category: "commission" as const, amount, source: "orders" as const })),
+    ...purchaseRows(input.models, p),
+  ].sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Итоги по категориям. */
+export function byCategory(rows: ExpenseRow[]): Map<ExpenseCategory, number> {
+  const out = new Map<ExpenseCategory, number>();
+  for (const r of rows) out.set(r.category, (out.get(r.category) ?? 0) + r.amount);
+  return out;
+}
+
+/** Расходы, которые вычитаются из валовой прибыли: ручные и постоянные (реклама, комиссия уже в паре, закупки — нет). */
+export const overheadOf = (rows: ExpenseRow[]) =>
+  rows.filter((r) => r.source === "manual" || r.source === "recurring").reduce((n, r) => n + r.amount, 0);
