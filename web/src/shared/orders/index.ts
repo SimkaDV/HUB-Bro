@@ -1,6 +1,7 @@
 // Заказы нужны нескольким разделам (заказы, комплектация, пульт, склад), поэтому живут в shared.
 // Хранятся в браузере и на сервере (shared/lib/sync.ts); по умолчанию пусто, приходят из расширения Авито.
 import { createStore } from "@/shared/lib/store";
+import { closeOldReturns, resolveReturn, type ReturnVerdict } from "./returns";
 import type { Order } from "./types";
 
 export {
@@ -17,6 +18,7 @@ export {
 } from "./statuses";
 export { AVITO_SERVICE, AVITO_STATUS, applyAvitoStatus, avitoService, type AvitoStatusEffect } from "./avito";
 export { mergeAvitoBatch, parseAvitoBatch, parseShipBy, type AvitoBatch, type AvitoOrder, type ImportReport } from "./avitoImport";
+export { closeOldReturns, isOldReturn, resolveReturn, STOCK_START, type ReturnVerdict } from "./returns";
 export type { DeliveryService, Order, OrderProblem, OrderStatus, StatusChange } from "./types";
 
 const STORAGE_KEY = "hubbro.orders.v3";
@@ -35,6 +37,16 @@ export function setOrderSize(id: string, size: string) {
       o.id === id && o.status === "ordered" && o.size !== size ? { ...o, size, manualSize: o.manualSize ?? { original: o.size } } : o,
     ),
   );
+}
+
+/** Склад: разбор возврата — «На полку» или «Брак», один или пачкой. Склад дальше двигает сверка. */
+export function settleReturn(ids: string | string[], verdict: ReturnVerdict) {
+  ordersStore.set((orders) => resolveReturn(orders, ids, verdict));
+}
+
+/** Склад → Настройки: разово закрыть старые возвраты без размера (до запуска склада) как «На складе». */
+export function closeOldReturnsNow() {
+  ordersStore.set((orders) => closeOldReturns(orders));
 }
 
 /** Вернуть размер, который был до первой ручной правки; не было — заказ снова без размера. */

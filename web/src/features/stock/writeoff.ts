@@ -88,7 +88,8 @@ export function applyWriteOff(
 export function cancelWriteOff(models: Model[], modelId: string, writeOffId: string, note: string, now = new Date().toISOString()) {
   return models.map((m) => {
     const w = m.writeOffs?.find((x) => x.id === writeOffId);
-    if (m.id !== modelId || !w || w.cancelledAt || !note.trim()) return m;
+    // Брак из возврата не отменяется: заказ уже закрыт «Брак».
+    if (m.id !== modelId || !w || w.cancelledAt || w.fromReturn || !note.trim()) return m;
     const has = m.sizes.some((s) => s.size === w.size);
     const sizes = has ? m.sizes : [...m.sizes, { size: w.size, stock: [], units: [] }];
     return {

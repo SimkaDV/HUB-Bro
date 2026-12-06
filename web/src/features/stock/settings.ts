@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { DEFAULT_DISPLAY, DEFAULT_THRESHOLDS, onHand } from "@/shared/stock";
+import { DEFAULT_DISPLAY, DEFAULT_THRESHOLDS, liveUnits, onHand } from "@/shared/stock";
 import type { Category, DisplaySettings, Model, Thresholds, WriteOffReason } from "@/shared/stock";
 
 // Настройки склада: пороги, архив, скрытые размеры, категории. Описание — docs/WAREHOUSE.md, «Настройки».
@@ -19,17 +19,17 @@ export function thresholdsProblem(t: Thresholds): string | null {
   return null;
 }
 
-/** Скрыть размер можно, только когда на нём ничего нет: ни на полке, ни в заказах. */
+/** Скрыть размер можно, только когда на нём ничего нет: ни на полке, ни в заказах. Проданные не мешают. */
 export function canHideSize(model: Model, size: string) {
   const s = model.sizes.find((x) => x.size === size);
-  return !s || (onHand(s) === 0 && s.units.length === 0);
+  return !s || (onHand(s) === 0 && liveUnits(s).length === 0);
 }
 
 /** Удалить размер можно, только если джинс этого размера никогда не было. Иначе — скрыть. */
 export function canDeleteSize(model: Model, size: string) {
   const s = model.sizes.find((x) => x.size === size);
   const everDelivered = model.batches.some((b) => b.delivered.some((d) => d.size === size));
-  return !everDelivered && (!s || (s.stock.length === 0 && s.units.length === 0));
+  return !everDelivered && (!s || (s.stock.length === 0 && liveUnits(s).length === 0));
 }
 
 /** Удалить модель можно, только если у неё не было ни одной поставки и заказа. Иначе — в архив. */

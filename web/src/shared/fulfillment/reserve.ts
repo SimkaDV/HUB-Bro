@@ -1,5 +1,5 @@
-import type { Order, OrderProblem } from "@/shared/orders";
-import type { Model } from "@/shared/stock";
+import type { Order, OrderProblem, OrderStatus } from "@/shared/orders";
+import type { Model, UnitStatus, WriteOff } from "@/shared/stock";
 
 // Сверка заказов со складом. Описание — docs/ORDERS.md, раздел 7, и docs/WAREHOUSE.md, раздел 10.
 // Чистая функция: на входе заказы и модели, на выходе новые заказы и модели, если что-то поменялось.
@@ -15,11 +15,26 @@ const dayMonth = (iso: string) => {
  * - Товара (модели) нет на складе → «Товар не выбран»: у заказа из Авито объявление не привязано.
  * - Заказан без размера → «Без размера».
  * - Отменён с резервом → резерв снят, джинса на полку своей поставки (+1).
- * - Остальные статусы → пометка проблемы снимается (бывает у заказа только в «Заказан»).
+ * - Отправлен … Возврат на проверке → статус джинсы заказа идёт за статусом заказа (UNIT_FOR ниже).
+ *   Возврат / на проверке с товаром и размером, а джинсы нет (продали до учёта) → джинса заводится из самой старой
+ *   поставки модели, где был этот размер; полка не трогается.
+ * - На складе → джинса на полку своей поставки (+1), запись джинсы убирается.
+ * - Брак → джинса уходит из учёта: запись убирается, у модели списание «Брак» с номером заказа, полка не трогается.
+ * - Пометка проблемы снимается у всех, кроме «Заказан» (бывает только там).
  * - Поменяли или убрали размер у заказа с резервом → старый резерв снят (+1), дальше как обычно.
  * - Поменялся товар (перепривязали объявление) → резерв в старой модели снят, дальше как обычно.
  * Заказы обходим от старых к новым: кто раньше заказал, тому и джинса.
  */
+/** Статус джинсы по статусу заказа после отправки. */
+const UNIT_FOR: Partial<Record<OrderStatus, UnitStatus>> = {
+  sent: "sent",
+  inTransit: "sent",
+  arrived: "delivered",
+  completed: "sold",
+  returnTransit: "returnTransit",
+  returnCheck: "returnStock",
+};
+
 export function syncReserves(orders: Order[], models: Model[]): { orders: Order[]; models: Model[] } | null {
   let nextModels = models;
   let modelsChanged = false;
@@ -60,6 +75,61 @@ export function syncReserves(orders: Order[], models: Model[]): { orders: Order[
     }
   };
 
+  /** Где лежит джинса заказа (в любой модели). */
+  const locate = (list: Model[], o: Order) => {
+    for (const m of list)
+      for (const s of m.sizes) {
+        const unit = s.units.find((u) => u.order === o.id);
+        if (unit) return { m, s, unit };
+      }
+    return undefined;
+  };
+
+  /** Заказ после отправки: джинса меняет статус, уходит на полку или в брак. */
+  const follow = (o: Order) => {
+    const target = UNIT_FOR[o.status];
+    const found = locate(nextModels, o);
+
+    if (o.status === "returnStock" || o.status === "defect") {
+      if (!found) return;
+      const { m, s, unit } = locate(editable(), o)!;
+      s.units = s.units.filter((u) => u.order !== o.id);
+      if (o.status === "returnStock") {
+        const row = s.stock.find((x) => x.batchId === unit.batchId);
+        if (row) row.qty += 1;
+        else s.stock.push({ batchId: unit.batchId, qty: 1 });
+      } else if (!m.writeOffs?.some((w) => w.fromReturn === o.id)) {
+        const entry: WriteOff = {
+          id: `return-${o.id}`,
+          size: s.size,
+          batchId: unit.batchId,
+          qty: 1,
+          reason: "defect",
+          note: `возврат, заказ №${o.id}`,
+          at: o.history[o.history.length - 1]?.at ?? o.createdAt,
+          fromReturn: o.id,
+        };
+        m.writeOffs = [...(m.writeOffs ?? []), entry];
+      }
+      return;
+    }
+    if (!target) return;
+
+    if (found) {
+      if (found.unit.status !== target) locate(editable(), o)!.unit.status = target;
+      return;
+    }
+    // Джинсы нет. Заводим только у возврата: продали до учёта, а джинса едет к нам. Остальным — нечего двигать.
+    if (o.status !== "returnTransit" && o.status !== "returnCheck") return;
+    const model = nextModels.find((m) => m.name === o.product);
+    if (!model || !o.size || !model.sizes.some((s) => s.size === o.size)) return;
+    const batch = model.batches
+      .filter((b) => !b.cancelledAt && b.delivered.some((d) => d.size === o.size && d.qty > 0))
+      .sort((a, b) => a.date.localeCompare(b.date))[0];
+    if (!batch) return;
+    findSize(editable(), o)!.units.push({ order: o.id, orderDate: dayMonth(o.createdAt), status: target, batchId: batch.id });
+  };
+
   for (const o of byAge) {
     if (o.status === "cancelled") {
       release(o);
@@ -68,6 +138,7 @@ export function syncReserves(orders: Order[], models: Model[]): { orders: Order[
     }
     if (o.status !== "ordered" && o.status !== "packed") {
       // Заказ ушёл дальше (Авито прислал «Едет к покупателю») — пометка проблемы больше не нужна.
+      follow(o);
       problems.set(o.id, undefined);
       continue;
     }
