@@ -1,0 +1,59 @@
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+  margin-bottom: var(--space-3);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.dates {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dates input { width: 160px; }
+
+.compare {
+  margin-bottom: var(--space-4);
+  color: var(--text-secondary);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.good { color: var(--success-text); font-weight: 600; }
+.bad { color: var(--danger-text); font-weight: 600; }
+
+.stockRow {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.stockName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+@media (max-width: 1100px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .dates { width: 100%; }
+  .dates input { width: auto; flex: 1; min-width: 0; }
+}

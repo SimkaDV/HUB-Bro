@@ -1,0 +1,21 @@
+.tabs {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-6);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs > * { flex-shrink: 0; }
+
+.soon { max-width: 520px; }
+
+.soonTitle {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.soonText {
+  margin-top: var(--space-2);
+  color: var(--text-secondary);
+}

@@ -4,6 +4,7 @@ export * from "./dates";
 export * from "./orders";
 export * from "./expenses";
 export * from "./stock";
+export * from "./overview";
 export {
   DEFAULT_SETTINGS,
   adStatsStore,

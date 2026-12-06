@@ -1,0 +1,70 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: auto;
+}
+
+/* Строка всплывашки: всегда занимает место, чтобы плитка не прыгала. */
+.tip {
+  min-height: 18px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tip b { color: var(--text); font-weight: 600; }
+
+.bars {
+  display: grid;
+  align-items: end;
+  gap: 3px;
+  height: 56px;
+}
+
+.bar {
+  position: relative;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--chart-track);
+  overflow: hidden;
+}
+
+.bar .fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 4px;
+}
+
+.fill { display: block; background: var(--chart-bar); }
+.soft { background: var(--chart-bar-soft); }
+.negative { background: var(--danger-text); }
+.negative.soft { opacity: 0.5; }
+
+.future { opacity: 0.5; }
+
+.bar:hover,
+.square:hover { outline: 2px solid var(--text); outline-offset: 1px; }
+
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 22px));
+  gap: 3px;
+}
+
+.square {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  background: var(--chart-track);
+  overflow: hidden;
+}
+
+.square .fill {
+  position: absolute;
+  inset: 0;
+}
