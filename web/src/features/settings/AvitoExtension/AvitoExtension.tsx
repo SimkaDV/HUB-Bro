@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { importAvitoText, reportSummary, reportWarnings } from "@/shared/avito";
+import { importAvitoText, reportQueue, reportSummary, reportWarnings, type AvitoLink } from "@/shared/avito";
 import { Button } from "@/shared/ui";
 import form from "../form.module.css";
 import styles from "./AvitoExtension.module.css";
+import { AvitoSyncPanel } from "./AvitoSyncPanel";
 
-/** Как поставить расширение и запасной путь — вставить заказы, скопированные на странице Авито. */
-export function AvitoExtension({ version }: { version?: string }) {
+/** Как поставить расширение, настройки сверки и счётчики, запасной путь — вставить заказы, скопированные на Авито. */
+export function AvitoExtension({ link }: { link: AvitoLink }) {
+  const { version, status } = link;
   const [text, setText] = useState("");
   const [result, setResult] = useState<{ ok: boolean; lines: string[] } | null>(null);
 
@@ -13,15 +15,23 @@ export function AvitoExtension({ version }: { version?: string }) {
     const r = importAvitoText(text.trim());
     if (typeof r === "string") setResult({ ok: false, lines: [r] });
     else {
-      setResult({ ok: true, lines: [reportSummary(r), ...reportWarnings(r).map((w) => `⚠ ${w}`)] });
+      setResult({ ok: true, lines: [reportSummary(r), reportQueue(r), ...reportWarnings(r).map((w) => `⚠ ${w}`)].filter(Boolean) });
       setText("");
     }
   };
 
   return (
     <div className={form.form}>
-      {version ? (
-        <p className={styles.text}>Расширение {version} на связи. Заказы подтягиваются кнопкой на «Заказах» или на странице заказов Авито.</p>
+      {version && status ? (
+        <>
+          <p className={styles.text}>Расширение {version} на связи. Сверка — сама по расписанию, кнопкой «Подтянуть из Авито» на «Заказах» или на плашке на странице заказов Авито.</p>
+          <AvitoSyncPanel status={status} />
+        </>
+      ) : version ? (
+        <p className={styles.text}>
+          Расширение {version} на связи, но старое: обновите папку <code>extension</code> и нажмите у расширения «Обновить» —
+          с 0.3.0 есть полная сверка, автосверка и настройки здесь.
+        </p>
       ) : (
         <ol className={styles.steps}>
           <li>
@@ -29,7 +39,7 @@ export function AvitoExtension({ version }: { version?: string }) {
           </li>
           <li>
             «Загрузить распакованное» → папка <code>extension</code> из проекта HUB BRO. Уже стоит — обновите папку
-            и нажмите у расширения «Обновить»: сайт видит версия 0.2.0 и новее.
+            и нажмите у расширения «Обновить»: нужна версия 0.3.0.
           </li>
           <li>Войдите в Авито в этом же Chrome и обновите эту страницу.</li>
         </ol>

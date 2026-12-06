@@ -9,18 +9,26 @@ async function sendPending() {
   if (pending) toPage({ type: "batch", id: pending.id, batch: pending.batch });
 }
 
+async function sendStatus() {
+  toPage({ type: "status", status: await chrome.runtime.sendMessage({ type: "status" }) });
+}
+
 window.addEventListener("message", async (e) => {
   if (e.source !== window || e.origin !== location.origin || e.data?.source !== "hubbro-page") return;
   switch (e.data.type) {
     case "hello":
       toPage({ type: "ready", version: VERSION });
+      await sendStatus();
       await sendPending();
       break;
     case "collect": {
-      const result = await chrome.runtime.sendMessage({ type: "collect" });
+      const result = await chrome.runtime.sendMessage({ type: "collect", trigger: "hub" });
       if (!result?.ok) toPage({ type: "error", message: result?.error ?? "Расширение не ответило" });
       break;
     }
+    case "settings":
+      toPage({ type: "status", status: await chrome.runtime.sendMessage({ type: "settings", settings: e.data.settings }) });
+      break;
     case "ack":
       await chrome.runtime.sendMessage({ type: "ack", id: e.data.id });
       break;
@@ -28,7 +36,7 @@ window.addEventListener("message", async (e) => {
 });
 
 chrome.runtime.onMessage.addListener((msg) => {
-  if (msg?.type === "batch" || msg?.type === "progress") toPage(msg);
+  if (msg?.type === "batch" || msg?.type === "progress" || msg?.type === "status") toPage(msg);
 });
 
 // Кабинет мог загрузиться раньше скрипта — объявляемся сами.

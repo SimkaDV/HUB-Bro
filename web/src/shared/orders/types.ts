@@ -62,6 +62,10 @@ export type Order = {
   price?: number;
   /** Цена объявления до скидок, ₽. Из карточки заказа. */
   listPrice?: number;
+  /** Комиссия Авито за продажу, ₽ — строка «Комиссия за продажу с Авито Доставкой» в карточке заказа. */
+  commission?: number;
+  /** Скидка Авито к цене объявления, ₽ — остальные отрицательные строки карточки («Распродажа», «Скидка»). */
+  discount?: number;
   buyer: string;
   status: OrderStatus;
   problem?: OrderProblem;

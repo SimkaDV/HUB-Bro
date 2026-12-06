@@ -1,67 +1,77 @@
-// Сбор заказов из кабинета Авито. Работает на странице avito.ru под входом продавца: ходит во внутренний
-// JSON сайта (тот же, что грузит страница заказов). Два шага: «Посчитать» — только списки, по группам;
-// «Собрать» — пачка из отмеченных групп, карточки открываем только там, где без них никак.
-// Описание — docs/EXTENSION.md.
+// Полная сверка заказов с кабинетом Авито. Ходит во внутренний JSON сайта (тот же, что грузит страница заказов)
+// под входом продавца. Работает в двух местах: в фоне расширения (importScripts, запросы на https://www.avito.ru)
+// и во вкладке Авито (executeScript, запросы с той же страницы). Описание — docs/EXTENSION.md.
+//
+// Прогон: аккаунт → весь список продаж страницами по 50 до hasMore: false → порция карточек из очереди → пачка
+// со всеми заказами. Кабинет сливает пачку без дублей (web/src/shared/orders/avitoImport.ts).
 
 if (!globalThis.__hubbro) {
-  /** Группы на плашке → фильтры списка Авито. `closed` — берём за последние 14 дней. */
-  const GROUPS = [
-    { id: "ship", label: "Ждут отправки", filters: ["waiting_confirmation", "waiting_shipment"] },
-    { id: "transit", label: "Едут к покупателю", filters: ["in_transit"] },
-    { id: "pvz", label: "Ждут в ПВЗ", filters: ["delivered_in_pvz"] },
-    { id: "returns", label: "Возвраты и спорные", filters: ["on_return", "disputed"] },
-    { id: "finished", label: "Завершены (14 дней)", filters: ["payout_wait", "finished"], closed: true },
-    { id: "canceled", label: "Отменены (14 дней)", filters: ["canceled"], closed: true },
-  ];
-  const DEFAULT_SETTINGS = { groups: ["ship", "transit", "pvz"], autoCount: false, readItems: false };
+  /** Во вкладке Авито — относительные адреса, в фоне расширения — полные. */
+  const BASE = /(^|\.)avito\.ru$/.test(globalThis.location?.hostname ?? "") ? "" : "https://www.avito.ru";
 
-  const CLOSED_DAYS = 14;
-  const MAX_PAGES = 25;
-  /** Темп: пауза перед каждым запросом. После 429 до конца сбора идём вдвое медленнее (до ×4). */
+  const DEFAULT_SETTINGS = { autoSync: true, intervalMin: 10, cardsPerRun: 20 };
+  const LIMITS = { intervalMin: [5, 120], cardsPerRun: [0, 100] };
+
+  const PAGE_SIZE = 50;
+  /** Предохранитель: 60 × 50 = 3000 заказов. Сейчас ~20 страниц. */
+  const MAX_PAGES = 60;
+  /** Темп: пауза перед каждым запросом. После 429 до конца прогона идём вдвое медленнее (до ×4). */
   const PAUSE_MS = { list: 700, card: 1200, account: 0 };
   const RETRY_MS = [10000, 30000, 60000];
-  /** Карточек за один сбор: остальные дочитаются в следующие разы. */
-  const MAX_CARDS = 30;
+  /** Закрытые у Авито: карточка больше не меняется — кэш навсегда. */
+  const CLOSED = ["accepted", "canceled", "canceled_by_buyer", "voided", "returned"];
   /** Карточка нужна, пока у заказа нет номера отправления и его можно отправить. */
   const NEED_DISPATCH = ["confirmed", "waiting_confirmation"];
   /** Номер отправления Авито выдаёт не сразу — без него перечитываем карточку не чаще раза в 30 минут. */
   const RECHECK_MS = 30 * 60 * 1000;
+  /** Карточка не разобралась — пробуем снова через сутки, сверку не останавливаем. */
+  const ERROR_RETRY_MS = 24 * 3600 * 1000;
+  /** Версия записи кэша: 2 — с комиссией и скидкой. Старые записи перечитываются в последнюю очередь. */
+  const CARD_V = 2;
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   class CollectError extends Error {}
   class RateLimited extends CollectError {}
+  /** Нет входа в Авито (или Авито не пустил запрос из фона) — во вкладке может получиться. */
+  class AuthError extends CollectError {}
+  /** Карточка одного заказа не разобралась — пропускаем заказ, а не всю сверку. */
+  class CardShapeError extends CollectError {}
 
-  /** Журнал запросов одного прогона: чтобы понять, где Авито начинает резать. */
-  function newRun(onProgress) {
-    return { started: Date.now(), slow: 1, log: [], waited: 0, progress: onProgress };
+  /** `probe` — прогон из фона: 429 или «нет входа» на первом запросе значит «фон не пустили», ждать не будем. */
+  function newRun(onProgress, probe = false) {
+    return { started: Date.now(), slow: 1, log: [], waited: 0, progress: onProgress, probe };
   }
 
-  async function getJson(run, kind, url) {
+  async function getJson(run, kind, path) {
     for (let attempt = 0; ; attempt++) {
       await sleep(PAUSE_MS[kind] * run.slow);
       let res;
       try {
-        res = await fetch(url, { credentials: "include", headers: { accept: "application/json" } });
+        res = await fetch(BASE + path, { credentials: "include", headers: { accept: "application/json" } });
       } catch {
         throw new CollectError("Нет связи с Авито");
       }
       const retryAfter = res.headers.get("retry-after");
       run.log.push({ t: Date.now() - run.started, kind, status: res.status, ...(retryAfter ? { retryAfter } : {}) });
+      if (res.status === 429 && run.probe && kind === "account") {
+        throw new AuthError("Авито не пустил запрос из фона (429)");
+      }
       if (res.status === 429) {
         run.slow = Math.min(run.slow * 2, 4);
-        if (attempt >= RETRY_MS.length) throw new RateLimited("Авито просит паузу (429) — попробуйте через несколько минут");
+        if (attempt >= RETRY_MS.length) throw new RateLimited("Авито просит паузу (429) — продолжим в следующий раз");
         const wait = Number(retryAfter) > 0 ? Math.min(Number(retryAfter) * 1000, 120000) : RETRY_MS[attempt];
         run.progress(`Авито просит подождать — жду ${Math.round(wait / 1000)} с…`);
         run.waited += wait;
         await sleep(wait);
         continue;
       }
-      if (res.status === 401 || res.status === 403) throw new CollectError("Войдите в Авито");
+      if (res.status === 401 || res.status === 403) throw new AuthError("Войдите в Авито");
       if (!res.ok) throw new CollectError(`Авито ответил ${res.status}`);
       try {
         return await res.json();
       } catch {
-        throw new CollectError("Войдите в Авито");
+        // Вместо JSON пришла страница — значит, входа нет (или Авито показал проверку).
+        throw new AuthError("Войдите в Авито");
       }
     }
   }
@@ -69,40 +79,37 @@ if (!globalThis.__hubbro) {
   async function account(run) {
     const j = await getJson(run, "account", "/web/1/profiles/list?limit=3&withEntities=true");
     const p = j?.result?.profiles?.find((x) => x.isCurrent);
-    if (!p) throw new CollectError("Не понял, какой аккаунт Авито открыт");
+    if (!p) throw new AuthError("Не понял, какой аккаунт Авито открыт — войдите в Авито");
     return { id: String(p.profileId), name: p.name };
   }
 
-  /** Все страницы одного фильтра. У закрытых останавливаемся, когда вся страница старше 14 дней. */
-  async function listFilter(run, filter, closed) {
-    const cutoff = new Date(Date.now() - CLOSED_DAYS * 24 * 3600 * 1000);
+  /** Весь список продаж, без фильтра статуса и без ограничения по датам. */
+  async function listAll(run) {
     const out = [];
     for (let page = 1; page <= MAX_PAGES; page++) {
-      run.progress(`Считаю: ${filter}, страница ${page}`);
-      const j = await getJson(run, "list", `/web/1/orders?page=${page}&limit=20&action=sell&status=${filter}`);
-      if (!Array.isArray(j.orders)) throw new CollectError("Авито поменял страницу заказов — обновите расширение");
-      const fresh = (closed ? j.orders.filter((o) => new Date(o.updatedAt) >= cutoff) : j.orders).filter(
-        (o) => o.userKind === "seller",
-      );
-      out.push(...fresh);
-      if (!j.hasMore || (closed && fresh.length === 0)) break;
+      run.progress(`Список заказов: страница ${page}`);
+      const j = await getJson(run, "list", `/web/1/orders?page=${page}&limit=${PAGE_SIZE}&action=sell`);
+      if (!Array.isArray(j?.orders)) throw new CollectError("Авито поменял страницу заказов — обновите расширение");
+      out.push(...j.orders.filter((o) => o.userKind === "seller"));
+      if (!j.hasMore) return { orders: out, complete: true };
     }
-    return out;
+    return { orders: out, complete: false };
   }
 
-  /** Ищет в ответе карточки объект с полем `key`, у которого есть `inner`. */
+  /** Ищет в ответе карточки объект с полем `key`, у которого есть `inner` (или непустой массив). */
   function findWith(obj, key, inner) {
     const stack = [obj];
     while (stack.length) {
       const o = stack.pop();
       if (!o || typeof o !== "object") continue;
-      if (o[key] && typeof o[key] === "object" && (!inner || o[key][inner] !== undefined)) return o[key];
+      const v = o[key];
+      if (v && typeof v === "object" && (inner ? v[inner] !== undefined : !Array.isArray(v) || v.length > 0)) return v;
       for (const k in o) stack.push(o[k]);
     }
     return undefined;
   }
 
-  /** Сумма из ответа Авито: число, «1 890 ₽» или объект вида { value: 1890 }. Не нашли — undefined. */
+  /** Сумма из ответа Авито: число, «1 890 ₽», «−151 ₽» или объект вида { value: 1890 }. Знак отбрасываем. */
   function amount(v) {
     if (typeof v === "number") return v > 0 ? v : undefined;
     if (typeof v === "string") {
@@ -118,6 +125,25 @@ if (!globalThis.__hubbro) {
     return undefined;
   }
 
+  /**
+   * Из чего сложилась сумма (`priceBlock.priceList`): строки `{ title, value, valueType }`. Комиссия — строка
+   * «Комиссия за продажу с Авито Доставкой 8%», скидка — все остальные отрицательные строки («Распродажа», «Скидка»).
+   */
+  function priceParts(j) {
+    const list = findWith(j, "priceList");
+    if (!Array.isArray(list)) return {};
+    let commission;
+    let discount;
+    for (const row of list) {
+      const title = String(row?.title ?? "");
+      const n = amount(row?.value);
+      if (!n) continue;
+      if (/комисси/i.test(title)) commission = (commission ?? 0) + n;
+      else if (row?.valueType === "negative" || /^[−-]/.test(String(row?.value ?? "").trim())) discount = (discount ?? 0) + n;
+    }
+    return { commission, discount };
+  }
+
   async function card(run, orderId) {
     const j = await getJson(
       run,
@@ -125,107 +151,103 @@ if (!globalThis.__hubbro) {
       `/web/2/profile/order?referenceID=${orderId}&templateVersion=0&srcp=orders_list&location=Europe%2FMoscow`,
     );
     const main = j?.result?.content?.main?.params;
-    if (!main || !Array.isArray(main.items)) throw new CollectError("Авито поменял карточку заказа — обновите расширение");
+    if (!main || !Array.isArray(main.items)) throw new CardShapeError("Авито поменял карточку заказа — обновите расширение");
     const delivery = findWith(j, "deliveryInfo", "sellerDispatchNumber");
     return {
       items: main.items.map((i) => ({
         itemId: String(i.itemId),
         title: i.title,
-        price: i.price,
+        price: amount(i.price) ?? i.price,
         oldPrice: amount(i.oldPrice),
         quantity: i.quantity,
       })),
       dispatchNumber: delivery?.sellerDispatchNumber?.original || undefined,
       shipBy: delivery?.sellerSendTill || undefined,
+      ...priceParts(j),
     };
   }
 
+  /**
+   * Нужна ли карточка и насколько срочно (меньше — раньше). null — не нужна.
+   * 0 — ждёт отправки без номера отправления; 1 — активный без карточки; 2 — закрытый без карточки;
+   * 3 — карточка не разобралась сутки назад; 4 — карточка старого формата (без комиссии).
+   */
+  function cardNeed(o, c, now) {
+    const status = o.status?.value;
+    if (!c) return CLOSED.includes(status) ? 2 : 1;
+    if (c.error) return now - (c.checkedAt ?? 0) > ERROR_RETRY_MS ? 3 : null;
+    if (NEED_DISPATCH.includes(status) && !c.dispatchNumber) return now - (c.checkedAt ?? 0) >= RECHECK_MS ? 0 : null;
+    if ((c.v ?? 1) < CARD_V) return 4;
+    return null;
+  }
+
   function summary(run) {
-    const n = run.log.length;
-    const limited = run.log.filter((r) => r.status === 429).length;
-    const secs = Math.round((Date.now() - run.started) / 1000);
-    return { requests: n, limited, waitedSec: Math.round(run.waited / 1000), secs };
+    return {
+      requests: run.log.length,
+      limited: run.log.filter((r) => r.status === 429).length,
+      waitedSec: Math.round(run.waited / 1000),
+      secs: Math.round((Date.now() - run.started) / 1000),
+    };
   }
 
   async function saveJournal(run, what) {
     await chrome.storage.local.set({ journal: { what, at: new Date().toISOString(), ...summary(run), log: run.log } });
   }
 
-  const fail = (e) => ({ ok: false, error: e instanceof CollectError ? e.message : `Ошибка: ${e?.message ?? e}` });
-
-  /** Последний подсчёт: группы → заказы из списка. Сбор берёт его, если он свежий (5 минут). */
-  let counted = null;
-
-  /** Шаг 1: только списки — сколько заказов в каждой группе. */
-  async function count(onProgress = () => {}) {
-    const run = newRun(onProgress);
-    try {
-      const acc = await account(run);
-      const groups = {};
-      for (const g of GROUPS) {
-        groups[g.id] = [];
-        for (const f of g.filters) groups[g.id].push(...(await listFilter(run, f, g.closed)));
-      }
-      counted = { at: Date.now(), account: acc, groups };
-      await saveJournal(run, "Подсчёт");
-      return {
-        ok: true,
-        account: acc,
-        counts: Object.fromEntries(GROUPS.map((g) => [g.id, groups[g.id].length])),
-        stats: summary(run),
-      };
-    } catch (e) {
-      await saveJournal(run, "Подсчёт (ошибка)");
-      return fail(e);
-    }
-  }
+  /** Убираем из кэша служебное: в пачку идут только поля заказа. */
+  const cardFields = (c) => {
+    if (!c || c.error) return {};
+    const { checkedAt: _c, v: _v, error: _e, ...rest } = c;
+    return rest;
+  };
 
   /**
-   * Шаг 2: пачка из отмеченных групп. Карточки — только «Ждут отправки» без номера отправления и не читанные
-   * раньше (и остальные группы, если включено «дочитать товары»), не больше MAX_CARDS, кэш по ходу.
+   * Полная сверка. `cardsPerRun` — сколько карточек читать за прогон (остальные — в следующие); `probe` — из фона.
+   * Ответ: `{ ok, batch, stats, cardsRead, cardsLeft }` или `{ ok: false, error, auth?, stats }`.
    */
-  async function collect({ groups: chosen, readItems }, onProgress = () => {}) {
-    if (!counted || Date.now() - counted.at > 5 * 60 * 1000) {
-      const c = await count(onProgress);
-      if (!c.ok) return c;
-    }
-    const run = newRun(onProgress);
+  async function sync({ cardsPerRun = DEFAULT_SETTINGS.cardsPerRun, probe = false } = {}, onProgress = () => {}) {
+    const run = newRun(onProgress, probe);
     try {
-      const acc = counted.account;
-      const list = chosen.flatMap((id) => counted.groups[id] ?? []);
+      const acc = await account(run);
+      const { orders: list, complete } = await listAll(run);
+
       const key = `details.${acc.id}`;
       const cache = (await chrome.storage.local.get(key))[key] ?? {};
-
-      const urgent = (o) => NEED_DISPATCH.includes(o.status.value);
-      const stale = (c) => !c || (!c.dispatchNumber && !(Date.now() - (c.checkedAt ?? 0) < RECHECK_MS));
-      const need = list
-        .filter((o) => (urgent(o) ? stale(cache[o.orderId]) : readItems && !cache[o.orderId]))
-        .sort((a, b) => Number(urgent(b)) - Number(urgent(a)) || b.createdAt.localeCompare(a.createdAt));
-      const now = need.slice(0, MAX_CARDS);
+      const now = Date.now();
+      const queue = list
+        .map((o) => ({ o, need: cardNeed(o, cache[o.orderId], now) }))
+        .filter((x) => x.need !== null)
+        .sort((a, b) => a.need - b.need || String(b.o.createdAt).localeCompare(String(a.o.createdAt)));
+      const portion = queue.slice(0, Math.max(0, cardsPerRun));
 
       let stopped = "";
       let read = 0;
-      for (let i = 0; i < now.length; i++) {
-        run.progress(`Карточки заказов: ${i + 1} из ${now.length}${need.length > now.length ? ` (ждут ${need.length})` : ""}`);
+      for (let i = 0; i < portion.length; i++) {
+        const { o } = portion[i];
+        run.progress(`Карточки заказов: ${i + 1} из ${portion.length}${queue.length > portion.length ? ` (в очереди ${queue.length})` : ""}`);
         try {
-          cache[now[i].orderId] = { ...(await card(run, now[i].orderId)), checkedAt: Date.now() };
+          cache[o.orderId] = { ...(await card(run, o.orderId)), checkedAt: Date.now(), v: CARD_V };
           read += 1;
         } catch (e) {
-          if (!(e instanceof RateLimited)) throw e;
-          stopped = e.message;
+          if (e instanceof CardShapeError) {
+            cache[o.orderId] = { ...cache[o.orderId], error: e.message, checkedAt: Date.now() };
+            continue;
+          }
+          // 429, нет входа, нет связи — карточки на этот раз всё, пачку отдаём со списком.
+          stopped = e instanceof CollectError ? e.message : `Ошибка: ${e?.message ?? e}`;
           break;
         }
         if (i % 5 === 4) await chrome.storage.local.set({ [key]: cache });
       }
       await chrome.storage.local.set({ [key]: cache });
-      await saveJournal(run, "Сбор");
+      await saveJournal(run, "Сверка");
 
       const orders = list.map((o) => ({
         orderId: o.orderId,
         createdAt: o.createdAt,
         updatedAt: o.updatedAt,
-        status: o.status.value,
-        statusLabel: o.status.label,
+        status: o.status?.value,
+        statusLabel: o.status?.label,
         provider: o.provider?.value,
         providerLabel: o.provider?.label,
         trackingNumber: o.provider?.copiedTrackingNumber,
@@ -234,37 +256,59 @@ if (!globalThis.__hubbro) {
         chatId: o.channelId,
         itemsCount: o.totalItemsCount,
         title: o.imgSet?.[0]?.alt || undefined,
-        ...cache[o.orderId],
+        ...cardFields(cache[o.orderId]),
       }));
-      const missing = need.length - read;
+      const after = Date.now();
+      // Сколько карточек ещё ждут очереди (без тех, кому просто рано перечитывать номер отправления).
+      const cardsLeft = list.filter((o) => cardNeed(o, cache[o.orderId], after) !== null).length;
 
       return {
         ok: true,
         stats: summary(run),
+        cardsRead: read,
+        cardsLeft,
         batch: {
           kind: "hubbro.avito-orders",
           version: 1,
           collectedAt: new Date().toISOString(),
           account: acc,
-          groups: chosen,
+          full: complete,
           orders,
-          ...(missing > 0 ? { missingDetails: missing } : {}),
+          ...(cardsLeft > 0 ? { cardsLeft } : {}),
           ...(stopped ? { stopped } : {}),
         },
       };
     } catch (e) {
-      await saveJournal(run, "Сбор (ошибка)");
-      return fail(e);
+      await saveJournal(run, "Сверка (ошибка)");
+      return {
+        ok: false,
+        auth: e instanceof AuthError,
+        error: e instanceof CollectError ? e.message : `Ошибка: ${e?.message ?? e}`,
+        stats: summary(run),
+      };
     }
   }
 
+  const clamp = (v, [min, max], dflt) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Math.round(Number(v)))) : dflt);
+
+  /** Настройки сверки приходят из кабинета (Настройки → Расширение Авито) и лежат в расширении. */
+  function normalizeSettings(s = {}) {
+    return {
+      autoSync: s.autoSync === undefined ? DEFAULT_SETTINGS.autoSync : Boolean(s.autoSync),
+      intervalMin: clamp(s.intervalMin, LIMITS.intervalMin, DEFAULT_SETTINGS.intervalMin),
+      cardsPerRun: clamp(s.cardsPerRun, LIMITS.cardsPerRun, DEFAULT_SETTINGS.cardsPerRun),
+    };
+  }
+
   async function settings() {
-    return { ...DEFAULT_SETTINGS, ...(await chrome.storage.local.get("settings")).settings };
+    return normalizeSettings((await chrome.storage.local.get("syncSettings")).syncSettings);
   }
 
   async function saveSettings(patch) {
-    await chrome.storage.local.set({ settings: { ...(await settings()), ...patch } });
+    const next = normalizeSettings({ ...(await settings()), ...patch });
+    await chrome.storage.local.set({ syncSettings: next });
+    return next;
   }
 
-  globalThis.__hubbro = { GROUPS, count, collect, settings, saveSettings };
+  globalThis.__hubbro = { sync, settings, saveSettings, DEFAULT_SETTINGS, LIMITS };
 }

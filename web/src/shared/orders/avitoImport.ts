@@ -24,6 +24,10 @@ export type AvitoOrder = {
   dispatchNumber?: string;
   /** Как пишет Авито: «19 ноября». */
   shipBy?: string;
+  /** Комиссия Авито, ₽ (из карточки, `priceList`). */
+  commission?: number;
+  /** Скидка Авито к цене объявления, ₽ (из карточки, `priceList`). */
+  discount?: number;
 };
 
 export type AvitoBatch = {
@@ -31,10 +35,14 @@ export type AvitoBatch = {
   version: 1;
   collectedAt: string;
   account: { id: string; name: string };
-  /** Какие группы плашки собрали: ship, transit, pvz, returns, finished, canceled. */
+  /** Расширение до 0.3.0: какие группы плашки собрали. */
   groups?: string[];
+  /** 0.3.0+: полная сверка — весь список заказов Авито, без фильтров. */
+  full?: boolean;
   orders: AvitoOrder[];
-  /** Скольким заказам не дочитали карточку (лимит за раз или 429) — дочитаются в следующий сбор. */
+  /** 0.3.0+: сколько заказов ещё ждут карточку (цена, объявление, номер отправления) — дочитываются фоном. */
+  cardsLeft?: number;
+  /** До 0.3.0: скольким заказам не дочитали карточку. */
   missingDetails?: number;
   /** Почему остановились раньше: «Авито просит паузу…». */
   stopped?: string;
@@ -51,8 +59,10 @@ export type ImportReport = {
   unknownStatus: string[];
   /** Несколько товаров в заказе — у нас «один заказ = одна джинса». */
   multiItem: string[];
-  /** Скольким заказам не дочитали карточку: нет номера отправления у «Авито» и id объявления. */
+  /** Сколько заказов ещё ждут карточку: нет цены, объявления или номера отправления. Дочитываются фоном. */
   missingDetails: number;
+  /** Расширение остановило карточки раньше: «Авито просит паузу…». */
+  stopped?: string;
 };
 
 /** Проверяет, что текст / объект — пачка из расширения. */
@@ -86,6 +96,8 @@ function avitoFields(a: AvitoOrder) {
     payout: a.payout,
     price: item?.price,
     listPrice: item?.oldPrice,
+    commission: a.commission,
+    discount: a.discount,
   };
 }
 
@@ -109,7 +121,8 @@ export function mergeAvitoBatch(orders: Order[], batch: AvitoBatch, now = new Da
     skipped: [],
     unknownStatus: [],
     multiItem: [],
-    missingDetails: batch.missingDetails ?? 0,
+    missingDetails: batch.cardsLeft ?? batch.missingDetails ?? 0,
+    ...(batch.stopped ? { stopped: batch.stopped } : {}),
   };
   const byId = new Map(orders.map((o) => [o.id, o]));
   const added: Order[] = [];
@@ -155,6 +168,8 @@ export function mergeAvitoBatch(orders: Order[], batch: AvitoBatch, now = new Da
         payout: fields.payout ?? old.payout,
         price: fields.price ?? old.price,
         listPrice: fields.listPrice ?? old.listPrice,
+        commission: fields.commission ?? old.commission,
+        discount: fields.discount ?? old.discount,
       },
       a.status,
       a.updatedAt,

@@ -54,11 +54,11 @@ export default function SettingsPage() {
 
         <SettingsSection
           title="Расширение Авито"
-          description="Забирает заказы из кабинета Авито: номер, службу, статус, номер отправления."
+          description="Сверяет заказы с кабинетом Авито: по кнопке и сама раз в несколько минут."
           status={avitoLink.version ? { tone: "success", label: "На связи" } : { tone: "neutral", label: "Не установлено" }}
           {...sectionProps("extension")}
         >
-          <AvitoExtension version={avitoLink.version} />
+          <AvitoExtension link={avitoLink} />
         </SettingsSection>
 
         <SettingsSection
