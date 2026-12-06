@@ -8,6 +8,8 @@ import {
   comparePeriods,
   currentPeriod,
   economics,
+  inPeriod,
+  shiftPeriod,
   moneyOnTheWay,
   ordersByHour,
   overviewTotals,
@@ -18,6 +20,7 @@ import {
   useAdStats,
   useAnalyticsSettings,
   useExpenses,
+  type Day,
   type OverviewInput,
   type OverviewTotals,
   type Period,
@@ -30,6 +33,7 @@ import { useStock } from "@/shared/stock";
 import { FilterChip, Input } from "@/shared/ui";
 import type { Bar } from "../MiniChart/MiniChart";
 import { OverviewTile, type Delta } from "../OverviewTile/OverviewTile";
+import { PeriodNav } from "../PeriodNav/PeriodNav";
 import { bucketLabel, count, dayLabel, hourLabel, money, percent, plural, rangeLabel } from "../format";
 import { tabLabel, type TabId } from "../tabs";
 import styles from "./Overview.module.css";
@@ -61,9 +65,23 @@ function deltaPp(cur: number | null, prev: number | null): Delta {
 }
 
 /** Выбор периода живёт на странице раздела — переживает переход во вкладку и обратно. */
-export type OverviewPeriod = { kind: PeriodKind; monthView: "weeks" | "calendar"; custom: Period };
+export type OverviewPeriod = {
+  kind: PeriodKind;
+  /** День внутри выбранного дня / недели / месяца — стрелки и календарь двигают его. */
+  anchor: Day;
+  monthView: "weeks" | "calendar";
+  custom: Period;
+  /** Плитка «Расходы» с закупками (по умолчанию) или без. */
+  withPurchases: boolean;
+};
 
-export const initialOverviewPeriod = (): OverviewPeriod => ({ kind: "week", monthView: "weeks", custom: { from: addDays(today(), -13), to: today() } });
+export const initialOverviewPeriod = (): OverviewPeriod => ({
+  kind: "week",
+  anchor: today(),
+  monthView: "weeks",
+  custom: { from: addDays(today(), -13), to: today() },
+  withPurchases: true,
+});
 
 type Props = {
   onOpen: (tab: TabId) => void;
@@ -80,9 +98,11 @@ export function Overview({ onOpen, state, onChange }: Props) {
   const settings = useAnalyticsSettings();
 
   const on = today();
-  const { kind, monthView, custom } = state;
+  const { kind, anchor, monthView, custom, withPurchases } = state;
   const setKind = (k: PeriodKind) => onChange((s) => ({ ...s, kind: k }));
   const setMonthView = (v: OverviewPeriod["monthView"]) => onChange((s) => ({ ...s, monthView: v }));
+  const setAnchor = (d: Day) => onChange((s) => ({ ...s, anchor: d > on ? on : d }));
+  const setWithPurchases = (v: boolean) => onChange((s) => ({ ...s, withPurchases: v }));
   const setCustom = (f: (c: Period) => Period) => onChange((s) => ({ ...s, custom: f(s.custom) }));
 
   const input: OverviewInput = useMemo(
@@ -91,7 +111,7 @@ export function Overview({ onOpen, state, onChange }: Props) {
   );
   const eco = useMemo(() => economics(input), [input]);
 
-  const period = kind === "custom" ? custom : currentPeriod(kind, on);
+  const period = kind === "custom" ? custom : currentPeriod(kind, anchor);
   const { current, previous } = comparePeriods(kind, period, on);
   const cur = overviewTotals(input, eco, current, on);
   const prev = overviewTotals(input, eco, previous, on);
@@ -125,13 +145,17 @@ export function Overview({ onOpen, state, onChange }: Props) {
   const countChart = (pick: (t: OverviewTotals) => number, hourly: () => number[]) =>
     kind === "day" ? { bars: hourBars(hourly()), format: count } : chart(pick, count);
 
+  // Расходы на плитке: ручные и постоянные + закупки (по умолчанию). Реклама — своя плитка, комиссия — в прибыли пары.
+  const spend = (t: OverviewTotals) => t.overhead + (withPurchases ? t.purchases : 0);
+  const hasSpend = (t: OverviewTotals) => t.hasOverhead || (withPurchases && t.hasPurchases);
+
   const stock = stockOnHand(models);
   const stockSum = stockTotals(stock);
   const onTheWay = moneyOnTheWay(orders);
   const rateDelta = deltaPp(cur.rate, prev.rate);
   const open = (tab: TabId) => ({ onOpen: () => onOpen(tab), opens: tabLabel(tab) });
 
-  const periodText = kind === "day" ? dayLabel(current.from) : rangeLabel(current);
+  const periodText = kind === "day" ? dayLabel(period.from) : kind === "month" ? bucketLabel(period, "month") : rangeLabel(period);
   const compareText = kind === "day" ? dayLabel(previous.from) : rangeLabel(previous);
 
   return (
@@ -168,9 +192,24 @@ export function Overview({ onOpen, state, onChange }: Props) {
           </div>
         )}
       </div>
-      <p className={styles.compare}>
-        {periodText} · сравниваем с {compareText}
-      </p>
+      <div className={styles.navRow}>
+        {kind !== "custom" && (
+          <PeriodNav
+            kind={kind}
+            period={period}
+            label={periodText}
+            canNext={shiftPeriod(kind, period, 1).from <= on}
+            isCurrent={inPeriod(on, period)}
+            onShift={(dir) => setAnchor(shiftPeriod(kind, period, dir).from)}
+            onPick={setAnchor}
+            onNow={() => setAnchor(on)}
+          />
+        )}
+        <p className={styles.compare}>
+          {kind === "custom" && `${periodText} · `}
+          {current.to < period.to && `по ${dayLabel(current.to)} · `}сравниваем с {compareText}
+        </p>
+      </div>
 
       <div className={styles.grid}>
         <OverviewTile
@@ -201,10 +240,28 @@ export function Overview({ onOpen, state, onChange }: Props) {
         />
         <OverviewTile
           label="Расходы"
-          value={cur.hasOverhead ? money(cur.overhead) : null}
-          delta={cur.hasOverhead ? delta(cur.overhead, prev.overhead, false) : undefined}
-          detail={<span>{cur.hasOverhead ? "ручные и постоянные, без закупок" : "расходов за период нет"}</span>}
-          chart={cur.hasOverhead ? chart((t) => t.overhead, money) : undefined}
+          value={hasSpend(cur) ? money(spend(cur)) : null}
+          delta={hasSpend(cur) ? delta(spend(cur), spend(prev), false) : undefined}
+          extra={
+            <span className={styles.switch} role="group" aria-label="Закупки в расходах">
+              <button type="button" aria-pressed={withPurchases} onClick={() => setWithPurchases(true)}>
+                с закупками
+              </button>
+              <button type="button" aria-pressed={!withPurchases} onClick={() => setWithPurchases(false)}>
+                без
+              </button>
+            </span>
+          }
+          detail={
+            <span>
+              {!hasSpend(cur)
+                ? "расходов за период нет"
+                : withPurchases && cur.hasPurchases
+                  ? `закупки ${money(cur.purchases)} · остальное ${money(cur.overhead)}`
+                  : "ручные и постоянные"}
+            </span>
+          }
+          chart={hasSpend(cur) ? chart(spend, money) : undefined}
           {...open("expenses")}
         />
         <OverviewTile
@@ -256,7 +313,8 @@ export function Overview({ onOpen, state, onChange }: Props) {
           snapshot
           detail={
             <>
-              <span>{plural(onTheWay.orders, ["заказ", "заказа", "заказов"])} отправлены, ещё не выкуплены</span>
+              <span>{plural(onTheWay.travelling, ["товар едет", "товара едут", "товаров едут"])}</span>
+              <span>{plural(onTheWay.atPickup, ["товар", "товара", "товаров"])} на пункте выдачи</span>
               {onTheWay.noPrice > 0 && <span>без цены: {count(onTheWay.noPrice)} — сумма неполная</span>}
             </>
           }

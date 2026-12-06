@@ -22,6 +22,9 @@ export type OverviewTotals = {
   overhead: number;
   /** Были ли ручные / постоянные расходы в периоде — нет: «нет данных», а не 0. */
   hasOverhead: boolean;
+  /** Закупки — суммы поставок по дате прихода. В прибыль не входят, на плитке «Расходы» — по выбору. */
+  purchases: number;
+  hasPurchases: boolean;
   /** Траты Авито на рекламу по дате. */
   ads: number;
   /** Загружены ли траты на рекламу за период — нет: «нет данных». */
@@ -59,6 +62,7 @@ export function overviewTotals(input: OverviewInput, eco: Economics, p: Period, 
   const rows = expenseRows({ expenses: input.expenses, ads: input.ads, models: input.models, commission: [] }, p, on);
   const overheadRows = rows.filter((r) => r.source === "manual" || r.source === "recurring");
   const overhead = overheadOf(rows);
+  const purchaseList = rows.filter((r) => r.category === "purchases");
   const ads = adRows(input.ads, p);
   const net = profit.gross - overhead;
   const cohort = orderCohort(input.orders, p);
@@ -71,6 +75,8 @@ export function overviewTotals(input: OverviewInput, eco: Economics, p: Period, 
     margin: revenue ? net / revenue : null,
     overhead,
     hasOverhead: overheadRows.length > 0,
+    purchases: purchaseList.reduce((n, r) => n + r.amount, 0),
+    hasPurchases: purchaseList.length > 0,
     ads: ads.reduce((n, r) => n + r.amount, 0),
     hasAds: ads.length > 0,
     orders: cohort.orders,

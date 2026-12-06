@@ -85,3 +85,5 @@
 @media (prefers-reduced-motion: reduce) {
   .tile { transition: none; }
 }
+
+.extra { display: flex; }

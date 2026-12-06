@@ -17,6 +17,8 @@ type Props = {
   /** Мелкие строки под числом. */
   detail?: ReactNode;
   preliminary?: boolean;
+  /** Свой переключатель внутри плитки (клик по нему не открывает вкладку). */
+  extra?: ReactNode;
   chart?: { bars: Bar[]; format: (v: number) => string; calendar?: { offset: number } };
   onOpen: () => void;
   /** Куда ведёт клик — для подсказки. */
@@ -24,7 +26,7 @@ type Props = {
 };
 
 /** Плитка «Обзора»: название, большое число, % к прошлому периоду, мини-график. Клик — в свою вкладку. */
-export function OverviewTile({ label, value, aside, delta, snapshot, detail, preliminary, chart, onOpen, opens }: Props) {
+export function OverviewTile({ label, value, aside, delta, snapshot, detail, preliminary, extra, chart, onOpen, opens }: Props) {
   const tone = !delta || delta.dir === "flat" ? styles.flat : delta.good ? styles.good : styles.bad;
   const arrow = !delta ? "" : delta.dir === "up" ? "▲" : delta.dir === "down" ? "▼" : "";
   return (
@@ -64,6 +66,11 @@ export function OverviewTile({ label, value, aside, delta, snapshot, detail, pre
         {value === null ? <span className={styles.noData}>нет данных</span> : <span className={styles.value}>{value}</span>}
         {aside && value !== null && <span className={styles.aside}>{aside}</span>}
       </div>
+      {extra && (
+        <div className={styles.extra} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          {extra}
+        </div>
+      )}
       {preliminary && <span className={styles.preliminary}>предварительно</span>}
       {detail && <div className={styles.detail}>{detail}</div>}
       {chart && <MiniChart {...chart} />}

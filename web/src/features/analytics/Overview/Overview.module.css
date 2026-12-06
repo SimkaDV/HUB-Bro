@@ -20,10 +20,42 @@
 
 .dates input { width: 160px; }
 
-.compare {
+.navRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
   margin-bottom: var(--space-4);
-  color: var(--text-secondary);
 }
+
+.compare { color: var(--text-secondary); }
+
+/* Переключатель «с закупками / без» внутри плитки «Расходы». */
+.switch {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--chart-track);
+}
+
+.switch button {
+  height: 28px;
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.switch button[aria-pressed="true"] {
+  background: var(--button);
+  color: var(--on-button);
+}
+
+.switch button:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
 
 .grid {
   display: grid;

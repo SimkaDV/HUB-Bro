@@ -40,6 +40,10 @@ export function moneyOnTheWay(orders: Order[]) {
   return {
     orders: list.length,
     sum: list.reduce((n, o) => n + (o.price ?? 0), 0),
+    /** Едут к покупателю: «Отправлен», «В доставке». */
+    travelling: list.filter((o) => o.status !== "arrived").length,
+    /** Ждут на пункте выдачи: «Приехал». */
+    atPickup: list.filter((o) => o.status === "arrived").length,
     /** Без цены — сумма неполная. */
     noPrice: list.filter((o) => o.price == null).length,
   };

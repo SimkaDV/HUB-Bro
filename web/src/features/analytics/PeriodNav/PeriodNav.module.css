@@ -1,0 +1,64 @@
+.nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.arrow,
+.label,
+.now {
+  height: 36px;
+  border: none;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.arrow {
+  width: 36px;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.arrow:disabled { opacity: 0.4; cursor: default; }
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.now { padding: 0 var(--space-3); margin-left: var(--space-1); }
+
+.arrow:not(:disabled):hover,
+.label:hover,
+.now:hover { background: var(--neutral-bg); }
+
+.arrow:focus-visible,
+.label:focus-visible,
+.now:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* Родное поле даты: невидимое, лежит под подписью — showPicker открывает календарь рядом с ней. */
+.pick { position: relative; }
+
+.input {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrow, .label, .now { transition: none; }
+}

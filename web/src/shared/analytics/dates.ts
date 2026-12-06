@@ -71,11 +71,24 @@ export function comparePeriods(kind: PeriodKind, p: Period, on: Day = today()): 
   if (kind === "week") return { current, previous: { from: addDays(current.from, -7), to: addDays(current.to, -7) } };
   if (kind === "month") {
     const prevMonth = addMonths(monthOf(current.from), -1);
-    const last = Math.min(Number(current.to.slice(8)), daysInMonth(prevMonth));
+    // Месяц закончился (смотрим прошлый) — с прошлым месяцем целиком: ноябрь (30 дней) с октябрём (31).
+    const full = Number(current.to.slice(8)) === daysInMonth(monthOf(current.to));
+    const last = full ? daysInMonth(prevMonth) : Math.min(Number(current.to.slice(8)), daysInMonth(prevMonth));
     return { current, previous: { from: `${prevMonth}-01`, to: `${prevMonth}-${pad(last)}` } };
   }
   const len = periodLength(current);
   return { current, previous: { from: addDays(current.from, -len), to: addDays(current.from, -1) } };
+}
+
+/**
+ * Соседний период для стрелок ‹ ›: день ±1, неделя ±7, месяц ±1 месяц (целиком), свой — на свою длину.
+ * `dir`: -1 назад, 1 вперёд.
+ */
+export function shiftPeriod(kind: PeriodKind, p: Period, dir: -1 | 1): Period {
+  if (kind === "day" || kind === "week") return stepPeriod(addDays(p.from, dir * (kind === "day" ? 1 : 7)), kind);
+  if (kind === "month") return stepPeriod(`${addMonths(monthOf(p.from), dir)}-01`, "month");
+  const len = periodLength(p);
+  return { from: addDays(p.from, dir * len), to: addDays(p.to, dir * len) };
 }
 
 /** Шаг столбиков для своего периода: до 14 дней — дни, до ~3 месяцев — недели, дальше месяцы. */
