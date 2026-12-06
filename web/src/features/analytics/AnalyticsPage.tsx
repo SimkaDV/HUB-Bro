@@ -1,0 +1,34 @@
+import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Card, FilterChip, PageHeader } from "@/shared/ui";
+import { initialOverviewPeriod, Overview } from "./Overview/Overview";
+import { TABS, type TabId } from "./tabs";
+import styles from "./AnalyticsPage.module.css";
+
+// Раздел «Аналитика»: вкладки по docs/ANALYTICS.md, раздел 1. Готов «Обзор», остальные — позже.
+
+export default function AnalyticsPage() {
+  const [params, setParams] = useSearchParams();
+  const tab = (TABS.find((t) => t.id === params.get("tab"))?.id ?? "overview") as TabId;
+  const [period, setPeriod] = useState(initialOverviewPeriod);
+  const open = (id: TabId) => setParams(id === "overview" ? {} : { tab: id });
+
+  return (
+    <>
+      <PageHeader title="Аналитика" />
+      <nav className={styles.tabs} aria-label="Вкладки аналитики">
+        {TABS.map((t) => (
+          <FilterChip key={t.id} label={t.label} selected={tab === t.id} onClick={() => open(t.id)} />
+        ))}
+      </nav>
+      {tab === "overview" ? (
+        <Overview onOpen={open} state={period} onChange={setPeriod} />
+      ) : (
+        <Card className={styles.soon}>
+          <p className={styles.soonTitle}>Скоро</p>
+          <p className={styles.soonText}>Вкладку ещё делаем. Пока главные цифры — в «Обзоре».</p>
+        </Card>
+      )}
+    </>
+  );
+}

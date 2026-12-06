@@ -1,4 +1,4 @@
-// Хранилище данных кабинета на Vercel: заказы, склад, партии печати, объявления — по одному JSON на ключ в Redis
+// Хранилище данных кабинета на Vercel: заказы, склад, партии печати, объявления, аналитика — по одному JSON на ключ в Redis
 // (Upstash из маркетплейса Vercel). Описание — docs/ARCHITECTURE.md, «Сервер».
 //
 // GET  /api/state            → { revs: { ключ: номер версии } } — кабинет опрашивает, что поменялось
@@ -17,6 +17,9 @@ const KEYS = new Set([
   "hubbro.batches.v2",
   "hubbro.listings.v2",
   "hubbro.picking.services.v2",
+  "hubbro.expenses.v1",
+  "hubbro.adstats.v1",
+  "hubbro.analytics.settings.v1",
 ]);
 const REVS = "hubbro:revs";
 /** Когда сохранили каждый ключ (ISO, по часам сервера — у компов часы могут расходиться). */

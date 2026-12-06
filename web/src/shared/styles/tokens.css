@@ -25,6 +25,11 @@
   --stock-mid: #f0cf55;
   --stock-ok: #a6d77a;
 
+  /* Мини-графики аналитики: подложка столбика, столбик, незаконченный столбик */
+  --chart-track: #c6c2b7;
+  --chart-bar: #5f8fbd;
+  --chart-bar-soft: #9fbcd6;
+
   --font: "Onest", system-ui, sans-serif;
 
   --radius-card: 20px;

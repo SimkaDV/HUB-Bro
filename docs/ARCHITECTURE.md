@@ -17,6 +17,7 @@ web/src/
 │   ├── stock/            Склад
 │   ├── orders/           Заказы
 │   ├── listings/         Объявления Авито и привязка к моделям склада
+│   ├── analytics/        Аналитика: вкладки, «Обзор» (docs/ANALYTICS.md)
 │   └── settings/         Настройки: Авито, Telegram, принтер, позже авторизация
 └── shared/               то, что используется в нескольких разделах
     ├── orders/           заказы: типы, статусы, useOrders() — их читают заказы, комплектация, пульт
@@ -25,6 +26,7 @@ web/src/
     ├── avito/            index.ts — связь с расширением Авито (extension/) и приём пачек заказов — заказы и настройки;
     │                     api.ts — клиент официального API Авито (через прокси дев-сервера Vite) — объявления
     ├── listings/         объявления Авито и их привязка к моделям — их читают объявления и склад
+    ├── analytics/        аналитика и экономика: расходы, траты Авито, настройки, расчёты (docs/ANALYTICS.md)
     ├── connections/      ключи Авито и Telegram — вносятся в настройках, читаются объявлениями
     ├── printer/          принтер XP-365B: настройки, генератор бирки, TSPL, WebUSB — его используют настройки и пульт
     ├── lib/              общие мелочи: newId, createStore (общее состояние в localStorage), sync (синхронизация с сервером),
@@ -69,7 +71,7 @@ src/shared/lib/sync.ts  синхронизация хранилищ с серв�
 
 | На сервере (общее для всех) | Только в этом браузере |
 |---|---|
-| заказы `hubbro.orders.v3`, склад `hubbro.stock.v5`, партии `hubbro.batches.v2`, объявления `hubbro.listings.v2`, порядок служб в очереди печати `hubbro.picking.services.v2` | ключи Авито и Telegram `hubbro.connections.v2` (секреты не отдаём открытой ссылке), настройки и выбранный принтер `hubbro.printer.v3`, `hubbro.printer.device.v2` (у каждого компа свой), выбор «Что печатать» в комплектации `hubbro.picking.queue.v4`, ключ доступа `hubbro.access.v1` |
+| заказы `hubbro.orders.v3`, склад `hubbro.stock.v5`, партии `hubbro.batches.v2`, объявления `hubbro.listings.v2`, порядок служб в очереди печати `hubbro.picking.services.v2`, расходы `hubbro.expenses.v1`, траты Авито `hubbro.adstats.v1`, настройки аналитики `hubbro.analytics.settings.v1` | ключи Авито и Telegram `hubbro.connections.v2` (секреты не отдаём открытой ссылке), настройки и выбранный принтер `hubbro.printer.v3`, `hubbro.printer.device.v2` (у каждого компа свой), выбор «Что печатать» в комплектации `hubbro.picking.queue.v4`, ключ доступа `hubbro.access.v1` |
 
 **Чистый старт (18.11.2026):** тестовых данных в коде нет — без сохранённого всё пусто. Версии всех ключей подняты,
 старые (`orders.v2`, `stock.v4`, `connections.v1` и т. д.) не читаются, а при запуске удаляются из браузера
