@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Collapse } from "@/shared/ui";
 import { ModelDetail } from "../ModelDetail/ModelDetail";
 import { ModelTile } from "../ModelTile/ModelTile";
+import { ReturnList } from "../ReturnList/ReturnList";
 import { useStockSettings } from "../settings";
 import { modelsByAttention } from "@/shared/stock";
 import type { Model } from "@/shared/stock";
@@ -67,6 +68,8 @@ export function StockOverview({ models: source }: Props) {
 
   return (
     <>
+      <ReturnList models={source} />
+
       <div className={styles.legend}>
         <span><b className={styles.low}>3</b> мало</span>
         <span><b className={styles.mid}>8</b> норм</span>

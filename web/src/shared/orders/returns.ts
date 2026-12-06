@@ -5,10 +5,15 @@ import type { Order } from "./types";
 
 export type ReturnVerdict = "returnStock" | "defect";
 
-/** Разобрать возврат: «На полку» (`returnStock`) или «Брак» (`defect`). Только у заказа «Возврат на проверке». */
-export function resolveReturn(orders: Order[], id: string, verdict: ReturnVerdict, at = new Date().toISOString()): Order[] {
+/**
+ * Разобрать возвраты: «На полку» (`returnStock`) или «Брак» (`defect`). Только у заказов «Возврат на проверке».
+ * Один номер или пачка («Всё на полку» в списке возвратов) — одной записью, чтобы сверка прошла один раз.
+ */
+export function resolveReturn(orders: Order[], ids: string | string[], verdict: ReturnVerdict, at = new Date().toISOString()): Order[] {
+  const set = new Set(typeof ids === "string" ? [ids] : ids);
+  if (!orders.some((o) => set.has(o.id) && o.status === "returnCheck")) return orders;
   return orders.map((o) =>
-    o.id === id && o.status === "returnCheck" ? { ...o, status: verdict, history: [...o.history, { status: verdict, at }] } : o,
+    set.has(o.id) && o.status === "returnCheck" ? { ...o, status: verdict, history: [...o.history, { status: verdict, at }] } : o,
   );
 }
 

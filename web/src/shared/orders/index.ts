@@ -39,9 +39,9 @@ export function setOrderSize(id: string, size: string) {
   );
 }
 
-/** Склад: разбор возврата — «На полку» или «Брак». Склад дальше двигает сверка. */
-export function settleReturn(id: string, verdict: ReturnVerdict) {
-  ordersStore.set((orders) => resolveReturn(orders, id, verdict));
+/** Склад: разбор возврата — «На полку» или «Брак», один или пачкой. Склад дальше двигает сверка. */
+export function settleReturn(ids: string | string[], verdict: ReturnVerdict) {
+  ordersStore.set((orders) => resolveReturn(orders, ids, verdict));
 }
 
 /** Склад → Настройки: разово закрыть старые возвраты без размера (до запуска склада) как «На складе». */
