@@ -18,6 +18,7 @@ export function orderLabel(order: Order, models: Model[]): LabelData {
     dispatchNumber: order.dispatchNumber || undefined,
     service: SERVICE_LABEL[order.service],
     qr: order.service === "fivepost",
+    pickup: order.service === "pickup",
   };
 }
 

@@ -14,15 +14,17 @@ export const AVITO_SERVICE: Record<string, DeliveryService> = {
   "5post": "fivepost",
   fivepost: "fivepost",
   dpd: "dpd",
+  cnc: "pickup", // «Самовывоз от продавца», serviceKey `deliveryC2CCNC` (видели 07.12.2026)
 };
 
 /**
  * Служба по данным Авито: сначала точное значение (`provider.value`: у 5Post — `five-post`, у DPD — `dpd`),
- * потом по названию — Авито может назвать службу по-разному. Не узнали — undefined.
+ * потом по названию — Авито может назвать службу по-разному. Самовывоз от продавца — `cnc`. Не узнали — undefined.
  */
 export function avitoService(value?: string, label?: string): DeliveryService | undefined {
   if (value && AVITO_SERVICE[value]) return AVITO_SERVICE[value];
   const text = `${value ?? ""} ${label ?? ""}`.toLowerCase();
+  if (/самовывоз|\bcnc\b/.test(text)) return "pickup";
   if (/5\s*post|five\s*post|пятёрочк|пятерочк/.test(text)) return "fivepost";
   if (/yandex|яндекс/.test(text)) return "yandex";
   if (/cdek|сдэк/.test(text)) return "cdek";

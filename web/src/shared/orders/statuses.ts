@@ -29,6 +29,7 @@ export const SERVICES: { id: DeliveryService; label: string }[] = [
   { id: "yandex", label: "Яндекс" },
   { id: "fivepost", label: "5Post" },
   { id: "dpd", label: "DPD" },
+  { id: "pickup", label: "Самовывоз" },
 ];
 
 export const SERVICE_LABEL = Object.fromEntries(SERVICES.map((s) => [s.id, s.label])) as Record<DeliveryService, string>;
