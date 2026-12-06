@@ -20,8 +20,11 @@ export type Batch = {
   packs?: { name: string; count: number }[];
 };
 
-/** Статусы джинсы, у которой уже есть заказ. «На складе» хранится количеством, см. SizeStock.stock. */
-export type UnitStatus = "reserve" | "returnStock" | "sent" | "delivered" | "returnTransit";
+/**
+ * Статусы джинсы, у которой уже есть заказ. «На складе» хранится количеством, см. SizeStock.stock.
+ * `sold` — продана: на складе не показывается (правило 12), запись остаётся ради закупки заказа (аналитика).
+ */
+export type UnitStatus = "reserve" | "returnStock" | "sent" | "delivered" | "returnTransit" | "sold";
 
 /** Джинса, привязанная к заказу: с этого момента она уникальная. */
 export type Unit = {
@@ -83,6 +86,11 @@ export type WriteOff = {
   at: string;
   /** Заказы, у которых сняли резерв: на полке не хватило штук. */
   orders?: string[];
+  /**
+   * Брак из возврата: номер заказа. Ставит сверка, когда заказ стал «Брак». С полки не вычиталось — джинса
+   * с заказом просто ушла из учёта. Не отменяется: заказ закрыт.
+   */
+  fromReturn?: string;
   cancelledAt?: string;
   cancelNote?: string;
 };
@@ -108,7 +116,7 @@ export type Category = {
 export type DisplaySettings = {
   /** Показывать на плитках размеры с нулём. */
   showZeroOnTiles: boolean;
-  /** Показывать «+N» — возвраты, которые едут к нам. */
+  /** Показывать «+N» — возвраты, которые едут к нам или ждут разбора. */
   showIncoming: boolean;
   /** Сколько рядов чипов на плитке (по 3 в ряд). */
   tileRows: 2 | 3;

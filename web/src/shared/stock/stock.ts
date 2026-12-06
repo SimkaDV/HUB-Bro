@@ -19,14 +19,18 @@ export const UNIT_STATUS: Record<UnitStatus, { label: string; tone: StatusTone; 
   sent: { label: "Отправлена", tone: "warning" },
   delivered: { label: "Доставлена", tone: "success", hint: "лежит в ПВЗ" },
   returnTransit: { label: "Возврат едет", tone: "warning", hint: "едет обратно" },
+  sold: { label: "Продана", tone: "neutral" },
 };
 
-/** Видны сразу, остальное — под «Показать всё». */
+/** Видны сразу, остальное — под «Показать всё». Проданные (`sold`) не показываем нигде (правило 12). */
 export const VISIBLE_STATUSES: UnitStatus[] = ["reserve", "returnStock"];
 export const HIDDEN_STATUSES: UnitStatus[] = ["sent", "delivered", "returnTransit"];
 
 export const onHand = (s: SizeStock) => s.stock.reduce((sum, b) => sum + b.qty, 0);
-export const incoming = (s: SizeStock) => s.units.filter((u) => u.status === "returnTransit").length;
+/** «+N» на чипе: возвраты, которые едут к нам или уже приехали и ждут разбора. */
+export const incoming = (s: SizeStock) => s.units.filter((u) => u.status === "returnTransit" || u.status === "returnStock").length;
+/** Джинсы размера, которые видны на складе: без проданных. */
+export const liveUnits = (s: SizeStock) => s.units.filter((u) => u.status !== "sold");
 
 const LETTERS = ["XS", "S", "M", "L", "XL", "XXL"];
 

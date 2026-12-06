@@ -103,11 +103,13 @@ export function HistoryView({ models, log, onCancel, onCancelWriteOff }: Props) 
                 {w.size} × {w.qty} · «{batchName}» · {reasonLabel(w)}
               </p>
               {w.orders && <p className={styles.meta}>Сняли резерв: {w.orders.map((o) => `№${o}`).join(", ")}</p>}
+              {w.fromReturn && <p className={styles.meta}>Брак из возврата: с полки не вычиталось, заказ закрыт — не отменяется</p>}
               <div className={styles.foot}>
                 <span>
-                  <b>−{w.qty} шт.</b>
+                  <b>{w.fromReturn ? "из учёта" : `−${w.qty} шт.`}</b>
                 </span>
                 {!w.cancelledAt &&
+                  !w.fromReturn &&
                   (undoId === w.id ? (
                     <span className={styles.confirm}>
                       <input

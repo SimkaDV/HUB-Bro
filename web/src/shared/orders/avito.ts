@@ -43,7 +43,7 @@ export const AVITO_STATUS: Record<string, AvitoStatusEffect> = {
   accepted: "completed", // «Завершён» / «Получите оплату»
   on_delivery_return: "returnTransit", // «Возврат: заберите заказ»
   return_performed: "returnTransit", // «Возврат: едет к вам»
-  returned: "returnTransit", // «Закрыт после возврата» — дальше разбор возврата у нас
+  returned: "returnCheck", // «Закрыт после возврата» — возврат у нас, дальше разбор: «На полку» или «Брак»
   canceled: "cancelled",
   canceled_by_buyer: "cancelled",
   voided: "cancelled",
@@ -56,7 +56,7 @@ const CLOSED: OrderStatus[] = ["completed", "cancelled", "returnStock", "defect"
 const AVITO_PATH: OrderStatus[] = ["ordered", "packed", "sent", "inTransit", "arrived", "completed"];
 
 /**
- * Применяет статус Авито к заказу (ORDERS.md, правила 6 и 11).
+ * Применяет статус Авито к заказу (ORDERS.md, правила 6 и 11). «Возврат» → «Возврат на проверке» пускаем.
  * Возвращает тот же заказ, если менять нечего: закрытый, статус назад по пути («Собран», а Авито ещё
  * «Отправьте заказ»), повтор, незнакомый статус.
  */
@@ -69,6 +69,7 @@ export function applyAvitoStatus(order: Order, avitoStatus: string, at: string):
   const from = AVITO_PATH.indexOf(order.status);
   const to = AVITO_PATH.indexOf(effect);
   if (from !== -1 && to !== -1 && to <= from) return order;
+  // Возврат на проверке назад в «Возврат» не уходит. Разобранные (На складе, Брак) закрыты выше.
   if (effect === "returnTransit" && order.status === "returnCheck") return order;
 
   return { ...order, status: effect, history: [...order.history, { status: effect, at }] };

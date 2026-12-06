@@ -72,7 +72,7 @@ export function StockOverview({ models: source }: Props) {
         <span><b className={styles.mid}>8</b> норм</span>
         <span><b className={styles.ok}>20</b> много</span>
         <span><b className={styles.zero}>0</b> нет</span>
-        <span><b>+1</b> возврат едет к нам</span>
+        <span><b>+1</b> возврат: едет к нам или ждёт разбора</span>
         <span>Пороги — у категории или модели в настройках</span>
       </div>
 
