@@ -19,6 +19,7 @@ const SLIDE_MS = 240;
 type Props = { monthly?: boolean; onClose: () => void; onSaved: (text: string) => void };
 
 const HINT: Partial<Record<ManualCategory, string>> = {
+  subscriptions: "Подписку Авито не вноси — тариф приходит из Авито сам.",
   savings: "Отложенные деньги — видно в движении денег, в прибыль не входят.",
   supplies: "Пакеты, наклейки, ленты. Джинсы — через поставку на складе.",
   equipment: "Можно размазать на несколько месяцев — в прибыль пойдёт по частям.",

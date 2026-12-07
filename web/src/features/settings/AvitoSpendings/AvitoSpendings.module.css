@@ -1,0 +1,14 @@
+.box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 280px; font-size: 14px; }
+.muted { color: var(--text-secondary); }
+.error { color: var(--danger-text); }

@@ -16,10 +16,12 @@ import {
   monthOf,
   NOT_IN_PROFIT,
   recurringMonthly,
-  restoreExpense,
   stepEnd,
   today,
   useAdStats,
+  useAvitoSyncStatus,
+  syncAvitoSpendings,
+  hasAvitoKeys,
   useAnalyticsSettings,
   useExpenses,
   type ExpenseCategory,
@@ -32,6 +34,7 @@ import { useOrders } from "@/shared/orders";
 import { useStock } from "@/shared/stock";
 import { Button, Card, FilterChip, Input } from "@/shared/ui";
 import { CATEGORY_COLOR, CATEGORY_ORDER } from "../categoryColors";
+import { ConfirmPopover } from "../ConfirmPopover/ConfirmPopover";
 import { DonutChart } from "../DonutChart/DonutChart";
 import { ExpenseForm } from "../ExpenseForm/ExpenseForm";
 import { bucketLabel, money, monthLabel, percent, shortDay } from "../format";
@@ -53,7 +56,7 @@ const SOURCE_LABEL: Record<ExpenseRow["source"], string> = {
 const PAGE = 40;
 
 type Props = { state: AnalyticsPeriod; onChange: PeriodChange };
-type Toast = { id: number; text: string; undo?: () => void };
+type Toast = { id: number; text: string };
 
 /** % к прошлому: рост расходов — плохо (красный). */
 function delta(cur: number, prev: number) {
@@ -76,7 +79,7 @@ export function Expenses({ state, onChange }: Props) {
   const [selected, setSelected] = useState<Set<ExpenseCategory>>(new Set());
   const [view, setView] = useState<"period" | "months">("period");
   const [search, setSearch] = useState("");
-  const [showDeleted, setShowDeleted] = useState(false);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE);
   const [form, setForm] = useState<null | "once" | "monthly">(null);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -89,7 +92,7 @@ export function Expenses({ state, onChange }: Props) {
     [orders, models, listings, adStats.ads, settings],
   );
   const commission = useMemo(() => commissionDays(eco.rows), [eco]);
-  const rowsFor = (p: Period) => expenseRows({ expenses, ads: adStats.ads, models, commission }, p, on);
+  const rowsFor = (p: Period) => expenseRows({ expenses, ads: adStats.ads, models, commission, tariff: adStats.tariff }, p, on);
 
   // Закупки — по переключателю (общему с плиткой «Обзора»); категории — по выбору в легенде.
   const byPurchases = (rows: ExpenseRow[]) => (withPurchases ? rows : rows.filter((r) => r.category !== "purchases"));
@@ -135,34 +138,29 @@ export function Expenses({ state, onChange }: Props) {
         parts: CATEGORY_ORDER.map((c) => ({ key: c, label: CATEGORY_LABEL[c], value: cats.get(c) ?? 0, color: CATEGORY_COLOR[c] })),
       };
     });
-  }, [range.from, range.to, step, months, expenses, adStats.ads, models, commission, withPurchases, selected, on]);
+  }, [range.from, range.to, step, months, expenses, adStats.ads, adStats.tariff, models, commission, withPurchases, selected, on]);
 
-  // Список операций: поиск по комментарию и категории; удалённые ручные — по желанию, серым.
+  // Список операций: поиск по комментарию, категории и источнику.
   const q = search.trim().toLowerCase();
   const matches = (r: ExpenseRow) => !q || `${CATEGORY_LABEL[r.category]} ${r.note ?? ""} ${SOURCE_LABEL[r.source]}`.toLowerCase().includes(q);
   const listRows = cur.filter(matches);
-  const deleted = expenses.expenses.filter(
-    (e) => e.deletedAt && e.date >= current.from && e.date <= current.to && (!selected.size || selected.has(e.category)),
-  );
   const spreadOf = new Map(expenses.expenses.filter((e) => (e.spreadMonths ?? 1) > 1).map((e) => [e.id, e.spreadMonths!]));
 
   // Предупреждения: реклама не загружена, комиссия не сходится с Авито.
   const adsLoaded = adStats.ads.some((a) => a.date >= current.from && a.date <= current.to);
+  const sync = useAvitoSyncStatus();
+  const keys = hasAvitoKeys();
   const check = commissionCheck(eco, adStats.commission, current);
   const commissionOff = check.diff != null && Math.abs(check.diff) >= 1;
 
-  const showToast = (text: string, undo?: () => void) => setToast({ id: Date.now(), text, undo });
+  const showToast = (text: string) => setToast({ id: Date.now(), text });
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast((x) => (x?.id === toast.id ? null : x)), 6000);
+    const t = window.setTimeout(() => setToast((x) => (x?.id === toast.id ? null : x)), 3000);
     return () => window.clearTimeout(t);
   }, [toast]);
   useEffect(() => setLimit(PAGE), [current.from, current.to, search, selected, withPurchases]);
 
-  const remove = (id: string, label: string) => {
-    deleteExpense(id);
-    showToast(`Удалено: ${label}`, () => restoreExpense(id));
-  };
 
   return (
     <>
@@ -179,7 +177,12 @@ export function Expenses({ state, onChange }: Props) {
 
       {(!adsLoaded || commissionOff) && (
         <div className={styles.warnings}>
-          {!adsLoaded && <p className={styles.warning}>Траты на рекламу из Авито за этот период не загружены — расходы выглядят меньше, чем есть.</p>}
+          {!adsLoaded && (
+            <p className={styles.warning}>
+              Траты на рекламу из Авито за этот период не загружены — расходы выглядят меньше, чем есть.
+              {!keys && " Внеси ключи Авито в «Настройках»."}
+            </p>
+          )}
           {commissionOff && (
             <p className={styles.warning}>
               Комиссия по заказам {money(check.ours)} не сходится с Авито {money(check.avito!)} (разница {money(Math.abs(check.diff!))}).
@@ -187,6 +190,23 @@ export function Expenses({ state, onChange }: Props) {
           )}
         </div>
       )}
+
+      <p className={styles.syncLine}>
+        {sync.error ? (
+          <span className={styles.bad}>⚠ {sync.error}</span>
+        ) : sync.running ? (
+          "Загружаю траты из Авито…"
+        ) : adStats.syncedAt ? (
+          `Траты Авито загружены ${new Date(adStats.syncedAt).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
+        ) : (
+          "Траты Авито ещё не загружали"
+        )}
+        {keys && !sync.running && (
+          <button type="button" onClick={() => void syncAvitoSpendings()}>
+            Обновить
+          </button>
+        )}
+      </p>
 
       <div className={styles.toolbar}>
         <span className={styles.switch} role="group" aria-label="Закупки в расходах">
@@ -228,7 +248,7 @@ export function Expenses({ state, onChange }: Props) {
         </Card>
       </div>
       <p className={styles.footnote}>
-        Здесь всё: реклама, комиссия Авито, брак и списания, ручные и постоянные
+        Здесь всё: реклама, комиссия и тариф Авито, брак и списания, ручные и постоянные
         {withPurchases ? ", закупки" : ""}. На плитке «Расходы» в «Обзоре» — без рекламы и комиссии: они уже вычтены в прибыли пары.
         Закупки и накопления в прибыль не входят.
       </p>
@@ -332,9 +352,23 @@ export function Expenses({ state, onChange }: Props) {
                     <div className={styles.rowMain}>{content}</div>
                   )}
                   {r.source === "manual" && r.ref ? (
-                    <button type="button" className={styles.del} onClick={() => remove(r.ref!, `${CATEGORY_LABEL[r.category]} ${money(r.amount)}`)} aria-label="Удалить расход">
-                      ✕
-                    </button>
+                    <span className={styles.delWrap}>
+                      <button type="button" className={styles.del} onClick={() => setConfirmId(r.ref!)} aria-label="Удалить расход">
+                        ✕
+                      </button>
+                      {confirmId === r.ref && (
+                        <ConfirmPopover
+                          text={`Вы уверены? Расход «${r.note || CATEGORY_LABEL[r.category]}» на ${money(spread ? r.amount * spread : r.amount)} удалится совсем${spread ? " — со всеми долями" : ""}.`}
+                          yes="Удалить"
+                          onYes={() => {
+                            deleteExpense(r.ref!);
+                            setConfirmId(null);
+                            showToast("Расход удалён");
+                          }}
+                          onNo={() => setConfirmId(null)}
+                        />
+                      )}
+                    </span>
                   ) : (
                     <span className={styles.delSpace} aria-hidden="true">
                       {toStock ? "›" : ""}
@@ -350,34 +384,6 @@ export function Expenses({ state, onChange }: Props) {
             Показать ещё · осталось {listRows.length - limit}
           </button>
         )}
-        {deleted.length > 0 && (
-          <>
-            <button type="button" className={styles.more} onClick={() => setShowDeleted((v) => !v)} aria-expanded={showDeleted}>
-              {showDeleted ? "Скрыть удалённые" : `Удалённые · ${deleted.length}`}
-            </button>
-            {showDeleted && (
-              <ul className={styles.list}>
-                {deleted.map((e) => (
-                  <li key={e.id} className={[styles.row, styles.deleted].join(" ")}>
-                    <div className={styles.rowMain}>
-                      <span className={styles.date}>{shortDay(e.date)}</span>
-                      <span className={styles.cat}>
-                        <i style={{ background: CATEGORY_COLOR[e.category] }} aria-hidden="true" />
-                        {CATEGORY_LABEL[e.category]}
-                      </span>
-                      <span className={styles.note}>{e.note}</span>
-                      <span className={styles.source}>удалён</span>
-                      <b className={styles.sum}>{money(e.amount)}</b>
-                    </div>
-                    <button type="button" className={styles.restore} onClick={() => restoreExpense(e.id)}>
-                      Вернуть
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
       </Card>
 
       <RecurringList list={expenses.recurring} on={on} onAdd={() => setForm("monthly")} onToast={showToast} />
@@ -387,17 +393,6 @@ export function Expenses({ state, onChange }: Props) {
       {toast && (
         <div className={styles.toast} role="status">
           <span>{toast.text}</span>
-          {toast.undo && (
-            <button
-              type="button"
-              onClick={() => {
-                toast.undo!();
-                setToast(null);
-              }}
-            >
-              Отменить
-            </button>
-          )}
         </div>
       )}
     </>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   CATEGORY_LABEL,
+  deleteRecurring,
   lastChargedMonth,
   monthOf,
   NOT_IN_PROFIT,
@@ -15,6 +16,7 @@ import {
 } from "@/shared/analytics";
 import { Button, Card, Collapse, Input } from "@/shared/ui";
 import { CATEGORY_COLOR } from "../categoryColors";
+import { ConfirmPopover } from "../ConfirmPopover/ConfirmPopover";
 import { money, monthLabel, shortDay, sinceMonth } from "../format";
 import styles from "./RecurringList.module.css";
 
@@ -24,7 +26,7 @@ type Props = {
   list: Recurring[];
   on: string;
   onAdd: () => void;
-  onToast: (text: string, undo?: () => void) => void;
+  onToast: (text: string) => void;
 };
 
 export function RecurringList({ list, on, onAdd, onToast }: Props) {
@@ -119,6 +121,7 @@ export function RecurringList({ list, on, onAdd, onToast }: Props) {
 function RecurringCard({ r, on, onToast }: { r: Recurring; on: string; onToast: Props["onToast"] }) {
   const month = monthOf(on);
   const [editing, setEditing] = useState(false);
+  const [confirm, setConfirm] = useState<null | "cancel" | "delete">(null);
   const current = recurringAmount(r, month) ?? r.amounts.at(-1)?.amount ?? 0;
   const [amount, setAmount] = useState(String(current));
   const [from, setFrom] = useState(month);
@@ -128,10 +131,16 @@ function RecurringCard({ r, on, onToast }: { r: Recurring; on: string; onToast: 
   const notStarted = first != null && first > month;
   const history = r.amounts.length > 1 ? r.amounts : [];
 
+  const end = lastChargedMonth(r, on);
+  const charged = first != null && end >= first;
   const cancel = () => {
-    const end = lastChargedMonth(r, on);
     setRecurringEnd(r.id, end);
-    onToast(`«${r.name}» отменён${end >= (first ?? end) ? `, последний раз — ${monthLabel(end)}` : ""}`, () => setRecurringEnd(r.id, undefined));
+    setConfirm(null);
+    onToast(`«${r.name}» отменён`);
+  };
+  const remove = () => {
+    deleteRecurring(r.id);
+    onToast(`«${r.name}» удалён`);
   };
 
   const save = () => {
@@ -190,7 +199,7 @@ function RecurringCard({ r, on, onToast }: { r: Recurring; on: string; onToast: 
               className={styles.onCard}
               onClick={() => {
                 setRecurringEnd(r.id, undefined);
-                onToast(`«${r.name}» снова идёт`, () => setRecurringEnd(r.id, r.endMonth));
+                onToast(`«${r.name}» снова идёт`);
               }}
             >
               Не отменять
@@ -200,10 +209,29 @@ function RecurringCard({ r, on, onToast }: { r: Recurring; on: string; onToast: 
               <Button variant="secondary" className={styles.onCard} onClick={() => setEditing(true)}>
                 Сумма
               </Button>
-              <Button variant="secondary" className={styles.onCard} onClick={cancel}>
+              <Button variant="secondary" className={styles.onCard} onClick={() => setConfirm("cancel")}>
                 Отменить
               </Button>
             </>
+          )}
+          <Button variant="secondary" className={styles.onCard} onClick={() => setConfirm("delete")}>
+            Удалить
+          </Button>
+          {confirm === "cancel" && (
+            <ConfirmPopover
+              text={`Вы уверены? «${r.name}» больше не будет списываться${charged ? `, последний раз — ${monthLabel(end)}` : ""}. Прошлые списания останутся в расходах.`}
+              yes="Отменить"
+              onYes={cancel}
+              onNo={() => setConfirm(null)}
+            />
+          )}
+          {confirm === "delete" && (
+            <ConfirmPopover
+              text={`Вы уверены? «${r.name}» удалится совсем — вместе со всеми прошлыми списаниями. Если подписку просто отменил — нажми «Отменить».`}
+              yes="Удалить"
+              onYes={remove}
+              onNo={() => setConfirm(null)}
+            />
           )}
         </div>
       )}

@@ -11,10 +11,11 @@ export type Step = "day" | "week" | "month";
 /** Период — дни включительно. */
 export type Period = { from: Day; to: Day };
 
-/** Все категории расходов. Реклама, комиссия, закупки и брак со списаниями приходят сами, остальные вводятся руками. */
+/** Все категории расходов. Реклама, комиссия, тариф Авито, закупки, брак и списания приходят сами, остальные — руками. */
 export type ExpenseCategory =
   | "ads"
   | "commission"
+  | "tariff"
   | "purchases"
   | "salary"
   | "tokens"
@@ -26,7 +27,7 @@ export type ExpenseCategory =
   | "savings"
   | "writeoffs";
 
-export type ManualCategory = Exclude<ExpenseCategory, "ads" | "commission" | "purchases" | "writeoffs">;
+export type ManualCategory = Exclude<ExpenseCategory, "ads" | "commission" | "tariff" | "purchases" | "writeoffs">;
 
 /** Разовый ручной расход. */
 export type Expense = {
@@ -39,7 +40,7 @@ export type Expense = {
   /** Размазать на N месяцев, начиная с месяца `date` (оборудование). */
   spreadMonths?: number;
   addedAt: string;
-  /** Удалён: запись остаётся, в расчёты не идёт. */
+  /** Старая отметка «удалён» (раньше удаление не стирало запись) — в расчёты не идёт. Сейчас удаляем совсем. */
   deletedAt?: string;
 };
 
@@ -63,11 +64,15 @@ export type AdSpend = { date: Day; itemId: string | null; amount: number };
 /** Комиссия Авито за день — только для сверки с комиссией по заказам. */
 export type CommissionDay = { date: Day; amount: number };
 
+/** Тариф Авито (платная подписка на инструменты) за день — авторасход «Тариф Авито». */
+export type TariffDay = { date: Day; amount: number };
+
 export type ExpensesState = { expenses: Expense[]; recurring: Recurring[] };
 
 export type AdStatsState = {
   ads: AdSpend[];
   commission: CommissionDay[];
+  tariff: TariffDay[];
   /** Когда последний раз загружали из Авито, ISO. */
   syncedAt?: string;
 };
