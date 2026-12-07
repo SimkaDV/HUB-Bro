@@ -31,6 +31,8 @@ export type AvitoLastRun = {
   orders?: number;
   cardsRead?: number;
   cardsLeft?: number;
+  /** 0.3.2+: сколько заказов взяли из архива Авито (если в этот прогон читали архив). */
+  archived?: number;
 };
 
 export type AvitoDayStats = { runs: number; requests: number; limited: number; waitedSec: number; cards: number; cardsLeft?: number };
@@ -44,6 +46,8 @@ export type AvitoExtStatus = {
   running: { trigger: string; startedAt: string; progress?: string } | null;
   /** Когда следующая автосверка, ISO. */
   nextAt: string | null;
+  /** 0.3.2+: когда последний раз сверили архив Авито целиком, ISO; null — ещё не сверяли. */
+  archiveAt?: string | null;
 };
 
 export type AvitoLink = {
@@ -108,14 +112,17 @@ export function saveAvitoSyncSettings(patch: Partial<AvitoSyncSettings>) {
   toExt({ type: "settings", settings: patch });
 }
 
-/** Кнопка «Подтянуть из Авито»: расширение делает полную сверку с кабинетом Авито и пришлёт пачку. */
-export function collectFromAvito() {
+/**
+ * Кнопка «Подтянуть из Авито»: расширение делает полную сверку с кабинетом Авито и пришлёт пачку.
+ * `archive` — кнопка «Сверить с архивом»: архив Авито читается сразу, а не раз в сутки.
+ */
+export function collectFromAvito({ archive = false }: { archive?: boolean } = {}) {
   if (!state.version) {
     set({ error: "Расширение не отвечает — установите его (Настройки → Расширение Авито)" });
     return;
   }
   set({ collecting: true, progress: "Открываю Авито…", error: undefined });
-  toExt({ type: "collect" });
+  toExt({ type: "collect", ...(archive ? { archive: true } : {}) });
 }
 
 /** Слушает расширение. Вызывается один раз при старте приложения. */
@@ -139,7 +146,8 @@ export function startAvitoBridge() {
 
 /** «BRO x BRO SHOP: 5 новых, 12 обновлено, 3 без изменений». */
 export function reportSummary(r: ImportReport): string {
-  return `${r.account}: ${r.added} новых, ${r.updated} обновлено, ${r.unchanged} без изменений`;
+  const archive = r.fromArchive ? ` · из архива Авито ${r.fromArchive}` : "";
+  return `${r.account}: ${r.added} новых, ${r.updated} обновлено, ${r.unchanged} без изменений${archive}`;
 }
 
 /** Что взяли не так, как обычно, — по строке на случай. */
@@ -150,6 +158,7 @@ export function reportWarnings(r: ImportReport): string[] {
     r.unknownStatus.length ? `Незнакомый статус Авито, статус не меняли: ${list(r.unknownStatus)}` : "",
     r.multiItem.length ? `Несколько товаров в заказе (у нас одна джинса): ${list(r.multiItem)}` : "",
     r.stopped ? `Карточки остановились раньше: ${r.stopped}` : "",
+    r.archiveNoDate ? `Из архива не завели ${r.archiveNoDate}: нет даты заказа, придут со следующей сверкой архива` : "",
   ].filter(Boolean);
 }
 

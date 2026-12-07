@@ -22,7 +22,7 @@ window.addEventListener("message", async (e) => {
       await sendPending();
       break;
     case "collect": {
-      const result = await chrome.runtime.sendMessage({ type: "collect", trigger: "hub" });
+      const result = await chrome.runtime.sendMessage({ type: "collect", trigger: "hub", archive: Boolean(e.data.archive) });
       if (!result?.ok) toPage({ type: "error", message: result?.error ?? "Расширение не ответило" });
       break;
     }
