@@ -20,6 +20,8 @@ export type LabelData = {
   service: string;
   /** Номер отправления квадратным QR вместо штрихкода: так у 5Post — их сканер Code128 не берёт. */
   qr?: boolean;
+  /** Самовывоз от продавца: штрихкода нет и не будет — место под ним пустое, без рамки «Нет номера отправления». */
+  pickup?: boolean;
 };
 
 /** Пример для превью и пробной печати. */
@@ -183,7 +185,9 @@ export async function renderLabel(data: LabelData, settings: PrinterSettings): P
   const codeTop = Math.round(oy + BARCODE_TOP * k);
   const codeH = Math.round(BARCODE_H * k);
   if (data.qr && data.dispatchNumber) drawQr(ctx, data.dispatchNumber, width, codeTop, codeH);
-  else drawBarcode(ctx, data.dispatchNumber, width, codeTop, codeH, k);
+  else if (data.pickup) {
+    // Самовывоз: отдаём из рук, сканировать нечего — место штрихкода пустое.
+  } else drawBarcode(ctx, data.dispatchNumber, width, codeTop, codeH, k);
   let logoBox: [number, number, number, number] | null = null;
 
   ctx.save();

@@ -176,7 +176,8 @@ if (!globalThis.__hubbro) {
     const status = o.status?.value;
     if (!c) return CLOSED.includes(status) ? 2 : 1;
     if (c.error) return now - (c.checkedAt ?? 0) > ERROR_RETRY_MS ? 3 : null;
-    if (NEED_DISPATCH.includes(status) && !c.dispatchNumber) return now - (c.checkedAt ?? 0) >= RECHECK_MS ? 0 : null;
+    // Самовывоз от продавца (`cnc`): номера отправления нет и не будет — ради него не перечитываем.
+    if (NEED_DISPATCH.includes(status) && !c.dispatchNumber && o.provider?.value !== "cnc") return now - (c.checkedAt ?? 0) >= RECHECK_MS ? 0 : null;
     if ((c.v ?? 1) < CARD_V) return 4;
     return null;
   }
