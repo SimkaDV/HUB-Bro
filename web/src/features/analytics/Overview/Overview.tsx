@@ -145,7 +145,7 @@ export function Overview({ onOpen, state, onChange }: Props) {
   const countChart = (pick: (t: OverviewTotals) => number, hourly: () => number[]) =>
     kind === "day" ? { bars: hourBars(hourly()), format: count } : chart(pick, count);
 
-  // Расходы на плитке: ручные и постоянные + закупки (по умолчанию). Реклама — своя плитка, комиссия — в прибыли пары.
+  // Расходы на плитке: ручные, постоянные, брак и списания + закупки (по умолчанию). Реклама — своя плитка, комиссия — в прибыли пары.
   const spend = (t: OverviewTotals) => t.overhead + (withPurchases ? t.purchases : 0);
   const hasSpend = (t: OverviewTotals) => t.hasOverhead || (withPurchases && t.hasPurchases);
 
@@ -258,7 +258,9 @@ export function Overview({ onOpen, state, onChange }: Props) {
                 ? "расходов за период нет"
                 : withPurchases && cur.hasPurchases
                   ? `закупки ${money(cur.purchases)} · остальное ${money(cur.overhead)}`
-                  : "ручные и постоянные"}
+                  : cur.writeoffs > 0
+                    ? `из них брак и списания ${money(cur.writeoffs)}`
+                    : "ручные и постоянные"}
             </span>
           }
           chart={hasSpend(cur) ? chart(spend, money) : undefined}

@@ -11,7 +11,7 @@ export type Step = "day" | "week" | "month";
 /** Период — дни включительно. */
 export type Period = { from: Day; to: Day };
 
-/** Все категории расходов. Первые три приходят сами, остальные вводятся руками. */
+/** Все категории расходов. Реклама, комиссия, закупки и брак со списаниями приходят сами, остальные вводятся руками. */
 export type ExpenseCategory =
   | "ads"
   | "commission"
@@ -21,9 +21,10 @@ export type ExpenseCategory =
   | "logistics"
   | "subscriptions"
   | "supplies"
-  | "equipment";
+  | "equipment"
+  | "writeoffs";
 
-export type ManualCategory = Exclude<ExpenseCategory, "ads" | "commission" | "purchases">;
+export type ManualCategory = Exclude<ExpenseCategory, "ads" | "commission" | "purchases" | "writeoffs">;
 
 /** Разовый ручной расход. */
 export type Expense = {
