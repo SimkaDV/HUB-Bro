@@ -1,5 +1,5 @@
 import type { Order } from "@/shared/orders";
-import { adRows, expenseRows, overheadOf } from "./expenses";
+import { adRows, expenseRows, isOverhead, overheadOf } from "./expenses";
 import { inPeriod, toDay } from "./dates";
 import { buyoutDay, isBuyout, orderCohort, profitSummary, type Economics, type EconomicsInput } from "./orders";
 import type { Day, ExpensesState, Period } from "./types";
@@ -14,13 +14,15 @@ export type OverviewTotals = {
   revenue: number;
   /** Выкупы периода без price — в выручку не вошли. */
   revenueNoPrice: number;
-  /** Чистая прибыль: валовая − ручные и постоянные расходы. Закупки не входят. */
+  /** Чистая прибыль: валовая − ручные и постоянные расходы − брак и списания. Закупки не входят. */
   net: number;
   /** Маржа: чистая / выручка. Нет выручки — null. */
   margin: number | null;
-  /** Ручные и постоянные расходы периода. */
+  /** Ручные и постоянные расходы, брак и списания периода. */
   overhead: number;
-  /** Были ли ручные / постоянные расходы в периоде — нет: «нет данных», а не 0. */
+  /** Из них брак и списания (потери по цене поставки). */
+  writeoffs: number;
+  /** Были ли такие расходы в периоде — нет: «нет данных», а не 0. */
   hasOverhead: boolean;
   /** Закупки — суммы поставок по дате прихода. В прибыль не входят, на плитке «Расходы» — по выбору. */
   purchases: number;
@@ -60,7 +62,7 @@ export function overviewTotals(input: OverviewInput, eco: Economics, p: Period, 
 
   const profit = profitSummary(eco, p);
   const rows = expenseRows({ expenses: input.expenses, ads: input.ads, models: input.models, commission: [] }, p, on);
-  const overheadRows = rows.filter((r) => r.source === "manual" || r.source === "recurring");
+  const overheadRows = rows.filter(isOverhead);
   const overhead = overheadOf(rows);
   const purchaseList = rows.filter((r) => r.category === "purchases");
   const ads = adRows(input.ads, p);
@@ -74,6 +76,7 @@ export function overviewTotals(input: OverviewInput, eco: Economics, p: Period, 
     net,
     margin: revenue ? net / revenue : null,
     overhead,
+    writeoffs: overheadRows.filter((r) => r.category === "writeoffs").reduce((n, r) => n + r.amount, 0),
     hasOverhead: overheadRows.length > 0,
     purchases: purchaseList.reduce((n, r) => n + r.amount, 0),
     hasPurchases: purchaseList.length > 0,

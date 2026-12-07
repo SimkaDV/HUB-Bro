@@ -1,8 +1,9 @@
 import type { Model } from "@/shared/stock";
-import { addMonths, daysInMonth, inPeriod, monthOf } from "./dates";
+import { addMonths, daysInMonth, inPeriod, monthOf, toDay } from "./dates";
 import type { AdSpend, Day, ExpenseCategory, ExpenseRow, ExpensesState, ManualCategory, Month, Period, Recurring } from "./types";
 
-// Расходы за период: ручные (с размазыванием), постоянные по месяцам, реклама Авито, закупки из поставок.
+// Расходы за период: ручные (с размазыванием), постоянные по месяцам, реклама Авито, закупки из поставок,
+// брак и списания со склада (по цене поставки).
 // Комиссия в строки расходов приходит из экономики заказов (orders.ts) — её передаёт вызывающий.
 // Описание — docs/ANALYTICS.md, разделы 3–4.
 
@@ -16,6 +17,7 @@ export const CATEGORY_LABEL: Record<ExpenseCategory, string> = {
   subscriptions: "Подписки",
   supplies: "Расходники",
   equipment: "Оборудование",
+  writeoffs: "Брак и списания",
 };
 
 export const MANUAL_CATEGORIES: ManualCategory[] = ["salary", "tokens", "logistics", "subscriptions", "supplies", "equipment"];
@@ -77,6 +79,31 @@ export function purchaseRows(models: Model[], p: Period): ExpenseRow[] {
   );
 }
 
+const WRITEOFF_REASON: Record<string, string> = { defect: "брак", lost: "потеря", other: "другое" };
+
+/**
+ * Брак и списания — потеря денег: штуки × цена за штуку поставки, по дате списания. Не считаем отменённые и
+ * «Ошибку» (это исправление учёта, а не потеря). Брак из возврата (`fromReturn`) — такое же списание с причиной «брак».
+ */
+export function writeoffRows(models: Model[], p: Period): ExpenseRow[] {
+  return models.flatMap((m) =>
+    (m.writeOffs ?? [])
+      .filter((w) => !w.cancelledAt && w.reason !== "mistake" && inPeriod(toDay(w.at), p))
+      .map((w) => {
+        const price = m.batches.find((b) => b.id === w.batchId)?.price ?? 0;
+        const what = w.fromReturn ? `брак из возврата №${w.fromReturn}` : WRITEOFF_REASON[w.reason] ?? w.reason;
+        return {
+          date: toDay(w.at),
+          category: "writeoffs" as const,
+          amount: w.qty * price,
+          source: "stock" as const,
+          ref: w.id,
+          note: `${m.name} · ${w.size} · ${w.qty} шт · ${what}`,
+        };
+      }),
+  );
+}
+
 /**
  * Все строки расходов периода. `commission` — комиссия по выкупам [день, сумма] из экономики заказов.
  * `upTo` — сегодня: постоянные расходы не начисляем вперёд.
@@ -94,6 +121,7 @@ export function expenseRows(
     ...adRows(input.ads, p),
     ...[...commissionByDay].map(([date, amount]) => ({ date, category: "commission" as const, amount, source: "orders" as const })),
     ...purchaseRows(input.models, p),
+    ...writeoffRows(input.models, p),
   ].sort((a, b) => b.date.localeCompare(a.date));
 }
 
@@ -104,6 +132,7 @@ export function byCategory(rows: ExpenseRow[]): Map<ExpenseCategory, number> {
   return out;
 }
 
-/** Расходы, которые вычитаются из валовой прибыли: ручные и постоянные (реклама, комиссия уже в паре, закупки — нет). */
-export const overheadOf = (rows: ExpenseRow[]) =>
-  rows.filter((r) => r.source === "manual" || r.source === "recurring").reduce((n, r) => n + r.amount, 0);
+/** Строка вычитается из валовой прибыли: ручные, постоянные, брак и списания (реклама и комиссия уже в паре, закупки — нет). */
+export const isOverhead = (r: ExpenseRow) => r.source === "manual" || r.source === "recurring" || r.category === "writeoffs";
+
+export const overheadOf = (rows: ExpenseRow[]) => rows.filter(isOverhead).reduce((n, r) => n + r.amount, 0);
