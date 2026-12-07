@@ -1,0 +1,107 @@
+.wrap { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+
+.tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--space-2);
+  min-height: 44px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hint { color: var(--text-secondary); }
+
+.tipParts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-3);
+  width: 100%;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.tipParts i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.item {
+  display: flex;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.item:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 6px; }
+
+.track {
+  display: flex;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--chart-track);
+}
+
+.future { opacity: 0.5; }
+
+.stack {
+  display: flex;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.soft { opacity: 0.55; }
+
+.part { display: block; min-width: 0; min-height: 0; }
+
+/* Вертикальные столбики. */
+.cols {
+  display: grid;
+  gap: var(--space-2);
+  height: 220px;
+}
+
+.cols .item { flex-direction: column; gap: var(--space-1); height: 100%; }
+.cols .track { flex: 1; flex-direction: column; justify-content: flex-end; }
+.cols .stack { flex-direction: column-reverse; width: 100%; }
+.cols .active .track { outline: 2px solid var(--text); outline-offset: 1px; }
+
+.colLabel {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Горизонтальные полоски (телефон). */
+.rows { display: flex; flex-direction: column; gap: var(--space-2); }
+
+.rows .item {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: left;
+}
+
+.rows .track { height: 20px; }
+.rows .stack { height: 100%; }
+.rows .active .track { outline: 2px solid var(--text); outline-offset: 1px; }
+
+.rowLabel, .rowValue {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowLabel { color: var(--text-secondary); }
+.rowValue { font-variant-numeric: tabular-nums; }
