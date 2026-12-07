@@ -76,7 +76,7 @@
 
 .edit { display: flex; flex-direction: column; gap: var(--space-2); }
 
-.actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; }
+.actions { position: relative; display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; }
 
 .onCard { background: var(--bg); }
 
@@ -94,3 +94,6 @@
 @media (max-width: 640px) {
   .summary { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Открытое «Вы уверены?» — поверх соседних карточек. */
+.card:has([role="alertdialog"]) { position: relative; z-index: 30; }

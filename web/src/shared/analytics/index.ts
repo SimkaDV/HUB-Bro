@@ -5,18 +5,19 @@ export * from "./orders";
 export * from "./expenses";
 export * from "./stock";
 export * from "./overview";
+export * from "./avitoSync";
 export {
   DEFAULT_SETTINGS,
   addExpense,
   addRecurring,
   deleteExpense,
-  restoreExpense,
+  deleteRecurring,
   setRecurringAmount,
   setRecurringEnd,
   adStatsStore,
   analyticsSettingsStore,
   expensesStore,
-  mergeAdSpend,
+  replaceAvitoDays,
   setAnalyticsSettings,
   useAdStats,
   useAnalyticsSettings,

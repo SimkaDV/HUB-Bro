@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { syncAvitoSpendingsIfStale } from "@/shared/analytics";
 import { useSearchParams } from "react-router-dom";
 import { Card, FilterChip, PageHeader } from "@/shared/ui";
 import { Expenses } from "./Expenses/Expenses";
@@ -13,6 +14,8 @@ export default function AnalyticsPage() {
   const [params, setParams] = useSearchParams();
   const tab = (TABS.find((t) => t.id === params.get("tab"))?.id ?? "overview") as TabId;
   const [period, setPeriod] = useState(initialAnalyticsPeriod);
+  // Траты Авито (реклама, комиссия, тариф) — подтягиваем при открытии раздела, если старше часа.
+  useEffect(syncAvitoSpendingsIfStale, []);
   const open = (id: TabId) => setParams(id === "overview" ? {} : { tab: id });
 
   return (

@@ -1,6 +1,6 @@
 import type { Model } from "@/shared/stock";
 import { addDays, addMonths, daysInMonth, inPeriod, monthOf, toDay } from "./dates";
-import type { AdSpend, Day, ExpenseCategory, ExpenseRow, ExpensesState, ManualCategory, Month, Period, Recurring } from "./types";
+import type { AdSpend, Day, ExpenseCategory, ExpenseRow, ExpensesState, ManualCategory, Month, Period, Recurring, TariffDay } from "./types";
 
 // Расходы за период: ручные (с размазыванием), постоянные по месяцам, реклама Авито, закупки из поставок,
 // брак и списания со склада (по цене поставки).
@@ -10,6 +10,7 @@ import type { AdSpend, Day, ExpenseCategory, ExpenseRow, ExpensesState, ManualCa
 export const CATEGORY_LABEL: Record<ExpenseCategory, string> = {
   ads: "Реклама",
   commission: "Комиссия Авито",
+  tariff: "Тариф Авито",
   purchases: "Закупки",
   salary: "Зарплаты",
   tokens: "Токены бота",
@@ -120,7 +121,7 @@ export function writeoffRows(models: Model[], p: Period): ExpenseRow[] {
  * `upTo` — сегодня: постоянные расходы не начисляем вперёд.
  */
 export function expenseRows(
-  input: { expenses: ExpensesState; ads: AdSpend[]; models: Model[]; commission: [Day, number][] },
+  input: { expenses: ExpensesState; ads: AdSpend[]; models: Model[]; commission: [Day, number][]; tariff?: TariffDay[] },
   p: Period,
   upTo: Day,
 ): ExpenseRow[] {
@@ -130,6 +131,9 @@ export function expenseRows(
     ...manualRows(input.expenses, p),
     ...input.expenses.recurring.flatMap((r) => recurringRows(r, p, upTo)),
     ...adRows(input.ads, p),
+    ...(input.tariff ?? [])
+      .filter((t) => inPeriod(t.date, p))
+      .map((t) => ({ date: t.date, category: "tariff" as const, amount: t.amount, source: "avito" as const, note: "подписка на инструменты" })),
     ...[...commissionByDay].map(([date, amount]) => ({ date, category: "commission" as const, amount, source: "orders" as const })),
     ...purchaseRows(input.models, p),
     ...writeoffRows(input.models, p),
@@ -144,11 +148,12 @@ export function byCategory(rows: ExpenseRow[]): Map<ExpenseCategory, number> {
 }
 
 /**
- * Строка вычитается из валовой прибыли: ручные, постоянные, брак и списания. Реклама и комиссия уже в паре,
+ * Строка вычитается из валовой прибыли: ручные, постоянные, тариф Авито, брак и списания. Реклама и комиссия уже в паре,
  * закупки и накопления в прибыль не входят.
  */
 export const isOverhead = (r: ExpenseRow) =>
-  !NOT_IN_PROFIT.has(r.category) && (r.source === "manual" || r.source === "recurring" || r.category === "writeoffs");
+  !NOT_IN_PROFIT.has(r.category) &&
+  (r.source === "manual" || r.source === "recurring" || r.category === "writeoffs" || r.category === "tariff");
 
 export const overheadOf = (rows: ExpenseRow[]) => rows.filter(isOverhead).reduce((n, r) => n + r.amount, 0);
 

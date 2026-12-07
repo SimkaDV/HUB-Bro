@@ -3,6 +3,7 @@ import { useAvitoLink } from "@/shared/avito";
 import { PRINTER_MODEL, PRINTER_STATUS, usePrinterLink, usePrinterSettings } from "@/shared/printer";
 import { PageHeader } from "@/shared/ui";
 import { AvitoExtension } from "./AvitoExtension/AvitoExtension";
+import { AvitoSpendings } from "./AvitoSpendings/AvitoSpendings";
 import { ClearData } from "./ClearData/ClearData";
 import { CONNECTIONS, useConnections } from "./connections";
 import { ConnectionForm, connectionStatus } from "./ConnectionForm/ConnectionForm";
@@ -49,6 +50,7 @@ export default function SettingsPage() {
             {...sectionProps(def.id)}
           >
             <ConnectionForm def={def} saved={connections[def.id]} />
+            {def.id === "avito" && <AvitoSpendings />}
           </SettingsSection>
         ))}
 

@@ -2,12 +2,12 @@ import type { Order } from "@/shared/orders";
 import { adRows, expenseRows, isOverhead, overheadOf } from "./expenses";
 import { inPeriod, toDay } from "./dates";
 import { buyoutDay, isBuyout, orderCohort, profitSummary, type Economics, type EconomicsInput } from "./orders";
-import type { Day, ExpensesState, Period } from "./types";
+import type { Day, ExpensesState, Period, TariffDay } from "./types";
 
 // Итоги периода для плиток «Обзора»: одна функция на период, её же зовут для каждого столбика.
 // Описание — docs/ANALYTICS.md, разделы 5 («Сводка за период») и 8 («Обзор»).
 
-export type OverviewInput = EconomicsInput & { expenses: ExpensesState };
+export type OverviewInput = EconomicsInput & { expenses: ExpensesState; tariff?: TariffDay[] };
 
 export type OverviewTotals = {
   /** Σ price выкупов по дате выкупа (себестоимость не нужна). */
@@ -61,7 +61,7 @@ export function overviewTotals(input: OverviewInput, eco: Economics, p: Period, 
   const revenue = priced.reduce((n, o) => n + (o.price ?? 0), 0);
 
   const profit = profitSummary(eco, p);
-  const rows = expenseRows({ expenses: input.expenses, ads: input.ads, models: input.models, commission: [] }, p, on);
+  const rows = expenseRows({ expenses: input.expenses, ads: input.ads, models: input.models, commission: [], tariff: input.tariff }, p, on);
   const overheadRows = rows.filter(isOverhead);
   const overhead = overheadOf(rows);
   const purchaseList = rows.filter((r) => r.category === "purchases");

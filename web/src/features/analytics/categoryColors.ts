@@ -6,6 +6,7 @@ import type { ExpenseCategory } from "@/shared/analytics";
 export const CATEGORY_COLOR: Record<ExpenseCategory, string> = {
   ads: "#5f8fbd",
   commission: "#8c7bb0",
+  tariff: "#7aa6a1",
   salary: "#3e6e5c",
   subscriptions: "#6e8f3e",
   tokens: "#c9a43a",
@@ -22,6 +23,7 @@ export const CATEGORY_COLOR: Record<ExpenseCategory, string> = {
 export const CATEGORY_ORDER: ExpenseCategory[] = [
   "ads",
   "commission",
+  "tariff",
   "salary",
   "subscriptions",
   "tokens",

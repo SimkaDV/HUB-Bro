@@ -58,7 +58,7 @@ export function Overview({ onOpen, state, onChange }: Props) {
   const orders = useOrders();
   const { models } = useStock();
   const { listings } = useListings();
-  const { ads } = useAdStats();
+  const { ads, tariff } = useAdStats();
   const expenses = useExpenses();
   const settings = useAnalyticsSettings();
 
@@ -67,8 +67,8 @@ export function Overview({ onOpen, state, onChange }: Props) {
   const setWithPurchases = (v: boolean) => onChange((s) => ({ ...s, withPurchases: v }));
 
   const input: OverviewInput = useMemo(
-    () => ({ orders, models, listings, ads, settings, expenses }),
-    [orders, models, listings, ads, settings, expenses],
+    () => ({ orders, models, listings, ads, settings, expenses, tariff }),
+    [orders, models, listings, ads, settings, expenses, tariff],
   );
   const eco = useMemo(() => economics(input), [input]);
 
