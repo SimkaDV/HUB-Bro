@@ -4,6 +4,29 @@ import { mergeAvitoBatch, ordersStore, parseAvitoBatch, type AvitoBatch, type Im
 // Связь с расширением «HUB BRO — заказы Авито» (папка extension/) и приём пачек заказов.
 // Нужна заказам и настройкам, поэтому в shared. Описание — docs/EXTENSION.md.
 
+/**
+ * Актуальная версия расширения — та, что в `extension/manifest.json`. Меняется вместе с ним (и с файлом
+ * `extension/ВЕРСИЯ-x.y.z.txt`). Расширение старее — кабинет просит обновить.
+ */
+export const EXTENSION_VERSION = "0.3.2";
+
+/** «0.3.0» старее «0.3.2»? */
+export function isOlderVersion(version: string, than = EXTENSION_VERSION): boolean {
+  const a = version.split(".").map(Number);
+  const b = than.split(".").map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
+    if (d) return d < 0;
+  }
+  return false;
+}
+
+/** «Расширение 0.3.0 устарело — актуальная 0.3.2…», или пусто, если версия свежая (или расширения нет). */
+export function outdatedNote(version: string | undefined): string {
+  if (!version || !isOlderVersion(version)) return "";
+  return `Расширение ${version} устарело — актуальная ${EXTENSION_VERSION}: подтяните проект (git pull в папке HUB-Bro) и нажмите «Обновить» у расширения в chrome://extensions, потом обновите эту страницу`;
+}
+
 /** Настройки сверки — живут в расширении, меняются из кабинета (Настройки → Расширение Авито). */
 export type AvitoSyncSettings = {
   /** Сверять самим раз в `intervalMin` минут (chrome.alarms в фоне расширения). */

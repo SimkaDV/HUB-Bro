@@ -28,6 +28,22 @@
   panel.append(title, status, row);
   document.body.append(panel);
 
+  // Расширение обновили, а страница Авито осталась открытой — chrome.runtime больше не работает.
+  const STALE = "Расширение обновили — обновите страницу";
+  const alive = () => Boolean(globalThis.chrome?.runtime?.id);
+  async function ask(msg) {
+    if (!alive()) throw new Error(STALE);
+    try {
+      return await chrome.runtime.sendMessage(msg);
+    } catch (e) {
+      throw new Error(!alive() || /context invalidated/i.test(String(e?.message)) ? STALE : String(e?.message ?? e));
+    }
+  }
+  const fail = (e) => {
+    status.textContent = e.message;
+    button.disabled = !alive();
+  };
+
   const time = (iso) => new Date(iso).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
 
   function show(s) {
@@ -51,8 +67,8 @@
   }
 
   async function refresh() {
-    show(await chrome.runtime.sendMessage({ type: "status" }));
-    const pending = await chrome.runtime.sendMessage({ type: "pending" });
+    show(await ask({ type: "status" }));
+    const pending = await ask({ type: "pending" });
     copy.style.display = pending ? "" : "none";
   }
 
@@ -62,14 +78,22 @@
       status.textContent = msg.text;
     } else if (msg?.type === "status") {
       show(msg.status);
-      chrome.runtime.sendMessage({ type: "pending" }).then((p) => (copy.style.display = p ? "" : "none"));
+      ask({ type: "pending" })
+        .then((p) => (copy.style.display = p ? "" : "none"))
+        .catch(fail);
     }
   });
 
   button.addEventListener("click", async () => {
     button.disabled = true;
     status.textContent = "Начинаю сверку…";
-    const r = await chrome.runtime.sendMessage({ type: "collect", trigger: "avito" });
+    let r;
+    try {
+      r = await ask({ type: "collect", trigger: "avito" });
+    } catch (e) {
+      fail(e);
+      return;
+    }
     if (r && !r.ok) status.textContent = r.error;
     else if (r?.ok && !r.already)
       status.textContent = r.delivered ? `Сверено: ${r.count} заказов, передано в кабинет` : `Сверено: ${r.count}. Кабинет не открыт — передам, когда откроете`;
@@ -78,7 +102,13 @@
   });
 
   copy.addEventListener("click", async () => {
-    const pending = await chrome.runtime.sendMessage({ type: "pending" });
+    let pending;
+    try {
+      pending = await ask({ type: "pending" });
+    } catch (e) {
+      fail(e);
+      return;
+    }
     if (!pending) return;
     try {
       await navigator.clipboard.writeText(JSON.stringify(pending.batch));
@@ -88,5 +118,5 @@
     }
   });
 
-  refresh();
+  refresh().catch(fail);
 })();

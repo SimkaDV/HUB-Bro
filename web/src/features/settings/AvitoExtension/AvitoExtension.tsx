@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { importAvitoText, reportQueue, reportSummary, reportWarnings, type AvitoLink } from "@/shared/avito";
+import { importAvitoText, outdatedNote, reportQueue, reportSummary, reportWarnings, type AvitoLink } from "@/shared/avito";
 import { Button } from "@/shared/ui";
 import form from "../form.module.css";
 import styles from "./AvitoExtension.module.css";
@@ -10,6 +10,7 @@ export function AvitoExtension({ link }: { link: AvitoLink }) {
   const { version, status } = link;
   const [text, setText] = useState("");
   const [result, setResult] = useState<{ ok: boolean; lines: string[] } | null>(null);
+  const outdated = outdatedNote(version);
 
   const paste = () => {
     const r = importAvitoText(text.trim());
@@ -22,6 +23,7 @@ export function AvitoExtension({ link }: { link: AvitoLink }) {
 
   return (
     <div className={form.form}>
+      {outdated && <p className={styles.error}>⚠ {outdated}</p>}
       {version && status ? (
         <>
           <p className={styles.text}>Расширение {version} на связи. Сверка — сама по расписанию, кнопкой «Подтянуть из Авито» на «Заказах» или на плашке на странице заказов Авито.</p>

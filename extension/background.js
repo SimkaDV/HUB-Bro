@@ -91,7 +91,7 @@ let running = null; // { trigger, startedAt, progress }
 /** Всё, что кабинет показывает в Настройки → Расширение Авито. */
 async function status() {
   const stats = await readStats();
-  const alarm = await chrome.alarms.get(ALARM);
+  const alarm = chrome.alarms ? await chrome.alarms.get(ALARM) : null;
   return {
     settings: await hub.settings(),
     last: stats.last,
@@ -235,6 +235,9 @@ function addStats(a = {}, b = {}) {
 // ---------- Будильник ----------
 
 async function schedule() {
+  // Нет chrome.alarms — Chrome запустил фон со старым манифестом без разрешения `alarms` (обновили файлы, но не
+  // перезагрузили расширение). Не падаем: кнопки работают, автосверки нет, пока не нажмут «Обновить».
+  if (!chrome.alarms) return;
   const s = await hub.settings();
   const alarm = await chrome.alarms.get(ALARM);
   if (!s.autoSync) {
@@ -247,7 +250,7 @@ async function schedule() {
 
 chrome.runtime.onInstalled.addListener(() => schedule());
 chrome.runtime.onStartup.addListener(() => schedule());
-chrome.alarms.onAlarm.addListener((a) => {
+chrome.alarms?.onAlarm.addListener((a) => {
   if (a.name === ALARM) runSync("auto");
 });
 
