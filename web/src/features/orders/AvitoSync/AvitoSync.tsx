@@ -1,8 +1,19 @@
-import { reportQueue, reportSummary, reportWarnings, useAvitoLink } from "@/shared/avito";
+import { outdatedNote, reportQueue, reportSummary, reportWarnings, useAvitoLink } from "@/shared/avito";
 import styles from "./AvitoSync.module.css";
 
 /** Что сейчас со сверкой с Авито: идёт (по кнопке или сама), ошибка или итог последнего приёма. */
 export function AvitoSync() {
+  const link = useAvitoLink();
+  const outdated = outdatedNote(link.version);
+  return (
+    <>
+      {outdated && <p className={`${styles.note} ${styles.error}`}>⚠ {outdated}</p>}
+      <SyncState />
+    </>
+  );
+}
+
+function SyncState() {
   const link = useAvitoLink();
   if (link.collecting || link.status?.running)
     return <p className={styles.note}>{link.progress ?? link.status?.running?.progress ?? "Сверяю заказы с Авито…"}</p>;

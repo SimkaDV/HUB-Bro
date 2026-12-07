@@ -49,7 +49,7 @@ export default function OrdersPage() {
               variant="secondary"
               disabled={avito.collecting || !!avito.status?.running}
               title={avito.version ? undefined : "Расширение не отвечает — Настройки → Расширение Авито"}
-              onClick={collectFromAvito}
+              onClick={() => collectFromAvito()}
             >
               {avito.collecting || avito.status?.running ? "Сверяю…" : "Подтянуть из Авито"}
             </Button>

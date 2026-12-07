@@ -30,9 +30,18 @@ async function toTabs(urls, message) {
 }
 const toHub = (message) => toTabs(HUB_URLS, message);
 
-/** Пачка ждёт в pending, пока кабинет не подтвердит, что принял её. Новая пачка заменяет старую — в ней все заказы. */
+/**
+ * Пачка ждёт в pending, пока кабинет не подтвердит, что принял её. Новая пачка заменяет старую — в ней все заказы,
+ * кроме архива (он не в каждой сверке): архивные заказы из неподтверждённой пачки переносим в новую.
+ */
 async function deliver(batch) {
   const id = `${batch.collectedAt}-${batch.account.id}`;
+  const { pending } = await chrome.storage.local.get("pending");
+  if (pending?.batch?.account?.id === batch.account.id) {
+    const have = new Set(batch.orders.map((o) => o.orderId));
+    const carry = pending.batch.orders.filter((o) => o.archived && !have.has(o.orderId));
+    if (carry.length) batch = { ...batch, orders: [...batch.orders, ...carry] };
+  }
   await chrome.storage.local.set({ pending: { id, batch } });
   return toHub({ type: "batch", id, batch });
 }
@@ -82,13 +91,14 @@ let running = null; // { trigger, startedAt, progress }
 /** Всё, что кабинет показывает в Настройки → Расширение Авито. */
 async function status() {
   const stats = await readStats();
-  const alarm = await chrome.alarms.get(ALARM);
+  const alarm = chrome.alarms ? await chrome.alarms.get(ALARM) : null;
   return {
     settings: await hub.settings(),
     last: stats.last,
     days: stats.days,
     running: running ? { trigger: running.trigger, startedAt: running.startedAt, progress: running.progress } : null,
     nextAt: alarm ? new Date(alarm.scheduledTime).toISOString() : null,
+    archiveAt: await hub.archiveAt(),
   };
 }
 
@@ -125,8 +135,9 @@ async function syncInTab(tab, opts) {
  * Полная сверка. `trigger`: "auto" — по будильнику, "hub" — кнопка в кабинете, "avito" — кнопка на плашке Авито.
  * Сначала из фона (fetch с куками avito.ru); Авито не пустил — во вкладке Авито. Вкладки нет: по кнопке из
  * кабинета откроем фоном и закроем, по будильнику — пропуск со статусом «Откройте вкладку Авито».
+ * `archive`: «auto» — архив раз в сутки, «force» — кнопка «Сверить с архивом» в кабинете.
  */
-async function runSync(trigger) {
+async function runSync(trigger, archive = "auto") {
   // Уже идёт (например, по будильнику) — её пачка и так придёт в кабинет.
   if (running) return { ok: true, already: true };
   running = { trigger, startedAt: new Date().toISOString(), progress: "Начинаю сверку…" };
@@ -141,7 +152,7 @@ async function runSync(trigger) {
   let opened = null;
   let last;
   try {
-    const opts = { cardsPerRun: (await hub.settings()).cardsPerRun };
+    const opts = { cardsPerRun: (await hub.settings()).cardsPerRun, archive };
     const { workerOffUntil = 0 } = await chrome.storage.local.get("workerOffUntil");
     let result = null;
     let transport = "worker";
@@ -189,7 +200,13 @@ async function runSync(trigger) {
       error: result.ok ? result.batch.stopped : result.error,
       stats: result.stats,
       ...(result.ok
-        ? { orders: result.batch.orders.length, cardsRead: result.cardsRead, cardsLeft: result.cardsLeft, account: result.batch.account.name }
+        ? {
+            orders: result.batch.orders.length,
+            cardsRead: result.cardsRead,
+            cardsLeft: result.cardsLeft,
+            account: result.batch.account.name,
+            ...(result.archived ? { archived: result.archived } : {}),
+          }
         : {}),
     };
     if (!result.ok) return { ok: false, error: result.error };
@@ -218,6 +235,9 @@ function addStats(a = {}, b = {}) {
 // ---------- Будильник ----------
 
 async function schedule() {
+  // Нет chrome.alarms — Chrome запустил фон со старым манифестом без разрешения `alarms` (обновили файлы, но не
+  // перезагрузили расширение). Не падаем: кнопки работают, автосверки нет, пока не нажмут «Обновить».
+  if (!chrome.alarms) return;
   const s = await hub.settings();
   const alarm = await chrome.alarms.get(ALARM);
   if (!s.autoSync) {
@@ -230,7 +250,7 @@ async function schedule() {
 
 chrome.runtime.onInstalled.addListener(() => schedule());
 chrome.runtime.onStartup.addListener(() => schedule());
-chrome.alarms.onAlarm.addListener((a) => {
+chrome.alarms?.onAlarm.addListener((a) => {
   if (a.name === ALARM) runSync("auto");
 });
 
@@ -246,7 +266,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         await toTabs(AVITO_URLS, { type: "progress", text: msg.text });
         return {};
       case "collect":
-        return runSync(msg.trigger === "avito" ? "avito" : "hub");
+        return runSync(msg.trigger === "avito" ? "avito" : "hub", msg.archive ? "force" : "auto");
       case "status":
         return status();
       case "settings": {

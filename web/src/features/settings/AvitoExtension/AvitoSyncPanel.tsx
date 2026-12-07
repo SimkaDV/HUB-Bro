@@ -1,4 +1,5 @@
-import { saveAvitoSyncSettings, type AvitoExtStatus, type AvitoLastRun } from "@/shared/avito";
+import { collectFromAvito, saveAvitoSyncSettings, type AvitoExtStatus, type AvitoLastRun } from "@/shared/avito";
+import { Button } from "@/shared/ui";
 import form from "../form.module.css";
 import styles from "./AvitoExtension.module.css";
 
@@ -18,7 +19,7 @@ function lastRunLines(l: AvitoLastRun): string[] {
   if (!l.ok) return [`${head}: ${l.error ?? "не получилось"}`];
   const s = l.stats;
   return [
-    `${head}: ${l.orders ?? 0} заказов, карточек прочитано ${l.cardsRead ?? 0}, в очереди ${l.cardsLeft ?? 0}`,
+    `${head}: ${l.orders ?? 0} заказов${l.archived ? ` (из архива ${l.archived})` : ""}, карточек прочитано ${l.cardsRead ?? 0}, в очереди ${l.cardsLeft ?? 0}`,
     s ? `запросов ${s.requests} · 429: ${s.limited}${s.waitedSec ? ` · ждали ${s.waitedSec} с` : ""}${s.secs ? ` · ${s.secs} с` : ""}` : "",
     l.error ? `⚠ ${l.error}` : "",
   ].filter(Boolean);
@@ -26,7 +27,7 @@ function lastRunLines(l: AvitoLastRun): string[] {
 
 /** Настройки сверки (живут в расширении) и счётчики запросов к Авито. Расширение 0.3.0+. */
 export function AvitoSyncPanel({ status }: { status: AvitoExtStatus }) {
-  const { settings, last, days, running, nextAt } = status;
+  const { settings, last, days, running, nextAt, archiveAt } = status;
   const dayKeys = Object.keys(days).sort().reverse().slice(0, 7);
 
   return (
@@ -68,6 +69,21 @@ export function AvitoSyncPanel({ status }: { status: AvitoExtStatus }) {
       <p className={form.hint}>
         Сверка проходит весь список заказов Авито; карточки (цена, объявление, комиссия, номер отправления) дочитываются
         порциями. Работает, пока открыт Chrome; если Авито не пустит из фона — нужна открытая вкладка Авито.
+      </p>
+
+      <div className={styles.row}>
+        <Button variant="secondary" disabled={Boolean(running)} onClick={() => collectFromAvito({ archive: true })}>
+          Сверить с архивом
+        </Button>
+        <span className={form.hint}>
+          {archiveAt === undefined
+            ? "Архив Авито — с расширения 0.3.2"
+            : `Архив Авито: ${archiveAt ? `сверяли ${time.format(new Date(archiveAt))}` : "ещё не сверяли"}`}
+        </span>
+      </div>
+      <p className={form.hint}>
+        В основном списке Авито держит заказы за ~2 месяца, старше — уносит в архив. Архив сверяем сами раз в сутки
+        вместе с обычной сверкой, кнопкой — сразу. Хабро заказы не удаляет, поэтому всё, что хоть раз пришло, остаётся.
       </p>
 
       <div className={form.hint}>

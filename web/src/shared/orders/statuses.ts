@@ -35,7 +35,18 @@ export const SERVICES: { id: DeliveryService; label: string }[] = [
 export const SERVICE_LABEL = Object.fromEntries(SERVICES.map((s) => [s.id, s.label])) as Record<DeliveryService, string>;
 
 /** Чипы-фильтры над списком: статусы, собранные по этапам. */
-export type OrderGroup = "active" | "problems" | "toPack" | "packed" | "onTheWay" | "atPoint" | "returns" | "closed";
+export type OrderGroup =
+  | "active"
+  | "problems"
+  | "toPack"
+  | "packed"
+  | "onTheWay"
+  | "atPoint"
+  | "returns"
+  | "completed"
+  | "cancelled"
+  | "closed"
+  | "all";
 
 const CLOSED: OrderStatus[] = ["completed", "cancelled", "returnStock", "defect"];
 
@@ -47,7 +58,10 @@ export const GROUPS: { id: OrderGroup; label: string; match: (o: Order) => boole
   { id: "onTheWay", label: "В пути", match: (o) => o.status === "sent" || o.status === "inTransit" },
   { id: "atPoint", label: "В ПВЗ", match: (o) => o.status === "arrived" },
   { id: "returns", label: "Возвраты", match: (o) => o.status === "returnTransit" || o.status === "returnCheck" },
+  { id: "completed", label: "Выкуплен", match: (o) => o.status === "completed" },
+  { id: "cancelled", label: "Отменён", match: (o) => o.status === "cancelled" },
   { id: "closed", label: "Закрытые", match: (o) => CLOSED.includes(o.status) },
+  { id: "all", label: "Все", match: () => true },
 ];
 
 /** 4812339102 → «4 812 339 102». */

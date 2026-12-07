@@ -2,8 +2,8 @@
 // под входом продавца. Работает в двух местах: в фоне расширения (importScripts, запросы на https://www.avito.ru)
 // и во вкладке Авито (executeScript, запросы с той же страницы). Описание — docs/EXTENSION.md.
 //
-// Прогон: аккаунт → весь список продаж страницами по 50 до hasMore: false → порция карточек из очереди → пачка
-// со всеми заказами. Кабинет сливает пачку без дублей (web/src/shared/orders/avitoImport.ts).
+// Прогон: аккаунт → весь список продаж страницами по 50 до hasMore: false → раз в сутки (или по кнопке) архив
+// с карточками новых архивных → порция карточек из очереди → пачка со всеми заказами. Кабинет сливает пачку без дублей (web/src/shared/orders/avitoImport.ts).
 
 if (!globalThis.__hubbro) {
   /** Во вкладке Авито — относительные адреса, в фоне расширения — полные. */
@@ -26,6 +26,11 @@ if (!globalThis.__hubbro) {
   const RECHECK_MS = 30 * 60 * 1000;
   /** Карточка не разобралась — пробуем снова через сутки, сверку не останавливаем. */
   const ERROR_RETRY_MS = 24 * 3600 * 1000;
+  /**
+   * Архив (`/web/1/orders/archived`): туда Авито уносит заказы старше ~2 месяцев из основного списка. Новых там
+   * немного в день, поэтому сами читаем его раз в сутки, по кнопке «Сверить с архивом» — сразу.
+   */
+  const ARCHIVE_EVERY_MS = 24 * 3600 * 1000;
   /** Версия записи кэша: 2 — с комиссией и скидкой. Старые записи перечитываются в последнюю очередь. */
   const CARD_V = 2;
 
@@ -96,6 +101,23 @@ if (!globalThis.__hubbro) {
     return { orders: out, complete: false };
   }
 
+  /**
+   * Архив страницами по 50 до пустой страницы: `hasMore` у него нет, без `page` и `limit` Авито отвечает 400.
+   * `createdAt` в архиве — день переезда в архив, а не заказа: настоящая дата — в карточке (`orderedOn`).
+   */
+  async function listArchive(run) {
+    const out = [];
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      run.progress(`Архив заказов: страница ${page}`);
+      const j = await getJson(run, "list", `/web/1/orders/archived?action=sell&page=${page}&limit=${PAGE_SIZE}`);
+      if (!Array.isArray(j?.orders)) throw new CollectError("Авито поменял архив заказов — обновите расширение");
+      // `userKind` в архиве нет; если появится — берём только продажи.
+      out.push(...j.orders.filter((o) => !o.userKind || o.userKind === "seller"));
+      if (j.orders.length < PAGE_SIZE) return { orders: out, complete: true };
+    }
+    return { orders: out, complete: false };
+  }
+
   /** Ищет в ответе карточки объект с полем `key`, у которого есть `inner` (или непустой массив). */
   function findWith(obj, key, inner) {
     const stack = [obj];
@@ -153,6 +175,8 @@ if (!globalThis.__hubbro) {
     const main = j?.result?.content?.main?.params;
     if (!main || !Array.isArray(main.items)) throw new CardShapeError("Авито поменял карточку заказа — обновите расширение");
     const delivery = findWith(j, "deliveryInfo", "sellerDispatchNumber");
+    // «27 сентября» — когда заказали, без года и времени. Нужно архивным заказам.
+    const orderedOn = findWith(j, "eventsDates", "orderCreated")?.orderCreated;
     return {
       items: main.items.map((i) => ({
         itemId: String(i.itemId),
@@ -163,6 +187,7 @@ if (!globalThis.__hubbro) {
       })),
       dispatchNumber: delivery?.sellerDispatchNumber?.original || undefined,
       shipBy: delivery?.sellerSendTill || undefined,
+      ...(typeof orderedOn === "string" && orderedOn ? { orderedOn } : {}),
       ...priceParts(j),
     };
   }
@@ -203,10 +228,11 @@ if (!globalThis.__hubbro) {
   };
 
   /**
-   * Полная сверка. `cardsPerRun` — сколько карточек читать за прогон (остальные — в следующие); `probe` — из фона.
-   * Ответ: `{ ok, batch, stats, cardsRead, cardsLeft }` или `{ ok: false, error, auth?, stats }`.
+   * Полная сверка. `cardsPerRun` — сколько карточек читать за прогон (остальные — в следующие); `probe` — из фона;
+   * `archive` — «auto» (раз в сутки), «force» (кнопка «Сверить с архивом») или false.
+   * Ответ: `{ ok, batch, stats, cardsRead, cardsLeft, archived? }` или `{ ok: false, error, auth?, stats }`.
    */
-  async function sync({ cardsPerRun = DEFAULT_SETTINGS.cardsPerRun, probe = false } = {}, onProgress = () => {}) {
+  async function sync({ cardsPerRun = DEFAULT_SETTINGS.cardsPerRun, probe = false, archive = "auto" } = {}, onProgress = () => {}) {
     const run = newRun(onProgress, probe);
     try {
       const acc = await account(run);
@@ -215,14 +241,46 @@ if (!globalThis.__hubbro) {
       const key = `details.${acc.id}`;
       const cache = (await chrome.storage.local.get(key))[key] ?? {};
       const now = Date.now();
+
+      // Архив: только заказы, которых нет в основном списке. Карточку читаем каждому новому архивному сразу —
+      // без неё нет даты заказа, а кабинет без даты архивный заказ не заводит. Карточки закрытых кэшируются навсегда.
+      let archived = [];
+      let stopped = "";
+      let read = 0;
+      const { archiveAt = 0 } = await chrome.storage.local.get("archiveAt");
+      if (archive === "force" || (archive === "auto" && now - archiveAt >= ARCHIVE_EVERY_MS)) {
+        const inList = new Set(list.map((o) => o.orderId));
+        const arch = await listArchive(run);
+        archived = arch.orders.filter((o) => !inList.has(o.orderId));
+        const noDate = archived.filter((o) => !cache[o.orderId]?.orderedOn && !cache[o.orderId]?.error);
+        for (let i = 0; i < noDate.length; i++) {
+          const o = noDate[i];
+          run.progress(`Карточки архива: ${i + 1} из ${noDate.length}`);
+          try {
+            cache[o.orderId] = { ...(await card(run, o.orderId)), checkedAt: Date.now(), v: CARD_V };
+            read += 1;
+          } catch (e) {
+            if (e instanceof CardShapeError) {
+              cache[o.orderId] = { ...cache[o.orderId], error: e.message, checkedAt: Date.now() };
+              continue;
+            }
+            stopped = e instanceof CollectError ? e.message : `Ошибка: ${e?.message ?? e}`;
+            break;
+          }
+          if (i % 5 === 4) await chrome.storage.local.set({ [key]: cache });
+        }
+        await chrome.storage.local.set({ [key]: cache });
+        // Архив засчитан, только если прочли его весь и у всех архивных есть дата; иначе — снова в следующий прогон.
+        if (arch.complete && archived.every((o) => cache[o.orderId]?.orderedOn)) {
+          await chrome.storage.local.set({ archiveAt: Date.now() });
+        }
+      }
       const queue = list
         .map((o) => ({ o, need: cardNeed(o, cache[o.orderId], now) }))
         .filter((x) => x.need !== null)
         .sort((a, b) => a.need - b.need || String(b.o.createdAt).localeCompare(String(a.o.createdAt)));
-      const portion = queue.slice(0, Math.max(0, cardsPerRun));
+      const portion = stopped ? [] : queue.slice(0, Math.max(0, cardsPerRun));
 
-      let stopped = "";
-      let read = 0;
       for (let i = 0; i < portion.length; i++) {
         const { o } = portion[i];
         run.progress(`Карточки заказов: ${i + 1} из ${portion.length}${queue.length > portion.length ? ` (в очереди ${queue.length})` : ""}`);
@@ -243,7 +301,7 @@ if (!globalThis.__hubbro) {
       await chrome.storage.local.set({ [key]: cache });
       await saveJournal(run, "Сверка");
 
-      const orders = list.map((o) => ({
+      const toBatch = (o, inArchive) => ({
         orderId: o.orderId,
         createdAt: o.createdAt,
         updatedAt: o.updatedAt,
@@ -258,7 +316,9 @@ if (!globalThis.__hubbro) {
         itemsCount: o.totalItemsCount,
         title: o.imgSet?.[0]?.alt || undefined,
         ...cardFields(cache[o.orderId]),
-      }));
+        ...(inArchive ? { archived: true } : {}),
+      });
+      const orders = [...list.map((o) => toBatch(o, false)), ...archived.map((o) => toBatch(o, true))];
       const after = Date.now();
       // Сколько карточек ещё ждут очереди (без тех, кому просто рано перечитывать номер отправления).
       const cardsLeft = list.filter((o) => cardNeed(o, cache[o.orderId], after) !== null).length;
@@ -268,6 +328,7 @@ if (!globalThis.__hubbro) {
         stats: summary(run),
         cardsRead: read,
         cardsLeft,
+        ...(archived.length ? { archived: archived.length } : {}),
         batch: {
           kind: "hubbro.avito-orders",
           version: 1,
@@ -311,5 +372,11 @@ if (!globalThis.__hubbro) {
     return next;
   }
 
-  globalThis.__hubbro = { sync, settings, saveSettings, DEFAULT_SETTINGS, LIMITS };
+  /** Когда последний раз сверяли архив целиком, ISO; null — ещё не сверяли. */
+  async function archiveAt() {
+    const { archiveAt: at } = await chrome.storage.local.get("archiveAt");
+    return at ? new Date(at).toISOString() : null;
+  }
+
+  globalThis.__hubbro = { sync, settings, saveSettings, archiveAt, DEFAULT_SETTINGS, LIMITS };
 }

@@ -28,6 +28,10 @@ export type AvitoOrder = {
   commission?: number;
   /** Скидка Авито к цене объявления, ₽ (из карточки, `priceList`). */
   discount?: number;
+  /** 0.3.2+: заказ из архива Авито (старше ~2 месяцев). Его `createdAt` — день переезда в архив, не заказа. */
+  archived?: boolean;
+  /** Когда заказали, как пишет карточка: «27 сентября» (без года и времени). */
+  orderedOn?: string;
 };
 
 export type AvitoBatch = {
@@ -63,6 +67,10 @@ export type ImportReport = {
   missingDetails: number;
   /** Расширение остановило карточки раньше: «Авито просит паузу…». */
   stopped?: string;
+  /** Сколько заказов пришло из архива Авито. */
+  fromArchive: number;
+  /** Архивные заказы без даты заказа (карточку не дочитали) — не завели, придут со следующей сверкой архива. */
+  archiveNoDate: number;
 };
 
 /** Проверяет, что текст / объект — пачка из расширения. */
@@ -82,6 +90,19 @@ export function parseShipBy(text: string | undefined, createdAt: string): string
   const created = new Date(createdAt);
   const year = month < created.getMonth() ? created.getFullYear() + 1 : created.getFullYear();
   return `${year}-${String(month + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+}
+
+/**
+ * «27 сентября» → «2026-09-27T12:00:00+03:00». Год — от закрытия заказа (`updatedAt`): месяц позже закрытия —
+ * значит, прошлый год. Времени заказа Авито для архива не даёт — ставим полдень по Москве.
+ */
+export function parseOrderedOn(text: string | undefined, updatedAt: string): string | undefined {
+  const m = text?.match(/(\d{1,2})\s+([а-яё]+)/i);
+  const month = m ? MONTHS.indexOf(m[2].toLowerCase()) : -1;
+  if (!m || month === -1) return undefined;
+  const closed = new Date(updatedAt);
+  const year = month > closed.getMonth() ? closed.getFullYear() - 1 : closed.getFullYear();
+  return `${year}-${String(month + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}T12:00:00+03:00`;
 }
 
 /** Поля, которые знает Авито. Наше (размер, товар склада, история) не трогаем. */
@@ -123,6 +144,8 @@ export function mergeAvitoBatch(orders: Order[], batch: AvitoBatch, now = new Da
     multiItem: [],
     missingDetails: batch.cardsLeft ?? batch.missingDetails ?? 0,
     ...(batch.stopped ? { stopped: batch.stopped } : {}),
+    fromArchive: batch.orders.filter((a) => a.archived).length,
+    archiveNoDate: 0,
   };
   const byId = new Map(orders.map((o) => [o.id, o]));
   const added: Order[] = [];
@@ -136,22 +159,34 @@ export function mergeAvitoBatch(orders: Order[], batch: AvitoBatch, now = new Da
     if (!(a.status in AVITO_STATUS)) report.unknownStatus.push(`№${a.orderId}: «${a.statusLabel ?? a.status}»`);
     if ((a.itemsCount ?? 1) > 1) report.multiItem.push(`№${a.orderId}`);
 
-    const fields = avitoFields(a);
     const old = byId.get(a.orderId);
+    // Архивный заказ заводим только с настоящей датой заказа из карточки; знакомому дату не меняем.
+    const createdAt = a.archived && !old ? parseOrderedOn(a.orderedOn, a.updatedAt) : a.createdAt;
+    if (!createdAt) {
+      report.archiveNoDate += 1;
+      continue;
+    }
+    const fields = avitoFields({ ...a, createdAt });
     if (!old) {
       const item = a.items?.[0];
       const fresh: Order = {
         id: a.orderId,
-        createdAt: a.createdAt,
+        createdAt,
         // Пока название объявления; модель склада по привязке поставит сверка (shared/fulfillment/products.ts).
         product: item?.title ?? a.title ?? "Товар Авито",
         service,
         ...fields,
         buyer: "",
         status: "ordered",
-        history: [{ status: "ordered", at: a.createdAt }],
+        history: [{ status: "ordered", at: createdAt }],
       };
-      added.push({ ...applyAvitoStatus(fresh, a.status, a.updatedAt), syncedAt: now });
+      // Возврат из архива двухмесячной давности давно разобран — сразу закрываем «На складе», без разбора и без
+      // движения склада (джинсы у заказа нет). Решение 07.12.2026, ORDERS.md раздел 2.
+      const closed: Order | null =
+        a.archived && AVITO_STATUS[a.status] === "returnCheck"
+          ? { ...fresh, status: "returnStock", history: [...fresh.history, { status: "returnStock", at: a.updatedAt }] }
+          : null;
+      added.push({ ...(closed ?? applyAvitoStatus(fresh, a.status, a.updatedAt)), syncedAt: now });
       report.added += 1;
       continue;
     }

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "HUB BRO — заказы Авито",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Сверяет заказы с кабинетом Авито (по кнопке и сама раз в N минут) и передаёт их в кабинет HUB BRO.",
   "permissions": [
     "storage",

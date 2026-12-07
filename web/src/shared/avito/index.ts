@@ -4,6 +4,29 @@ import { mergeAvitoBatch, ordersStore, parseAvitoBatch, type AvitoBatch, type Im
 // Связь с расширением «HUB BRO — заказы Авито» (папка extension/) и приём пачек заказов.
 // Нужна заказам и настройкам, поэтому в shared. Описание — docs/EXTENSION.md.
 
+/**
+ * Актуальная версия расширения — та, что в `extension/manifest.json`. Меняется вместе с ним (и с файлом
+ * `extension/ВЕРСИЯ-x.y.z.txt`). Расширение старее — кабинет просит обновить.
+ */
+export const EXTENSION_VERSION = "0.3.2";
+
+/** «0.3.0» старее «0.3.2»? */
+export function isOlderVersion(version: string, than = EXTENSION_VERSION): boolean {
+  const a = version.split(".").map(Number);
+  const b = than.split(".").map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
+    if (d) return d < 0;
+  }
+  return false;
+}
+
+/** «Расширение 0.3.0 устарело — актуальная 0.3.2…», или пусто, если версия свежая (или расширения нет). */
+export function outdatedNote(version: string | undefined): string {
+  if (!version || !isOlderVersion(version)) return "";
+  return `Расширение ${version} устарело — актуальная ${EXTENSION_VERSION}: подтяните проект (git pull в папке HUB-Bro) и нажмите «Обновить» у расширения в chrome://extensions, потом обновите эту страницу`;
+}
+
 /** Настройки сверки — живут в расширении, меняются из кабинета (Настройки → Расширение Авито). */
 export type AvitoSyncSettings = {
   /** Сверять самим раз в `intervalMin` минут (chrome.alarms в фоне расширения). */
@@ -31,6 +54,8 @@ export type AvitoLastRun = {
   orders?: number;
   cardsRead?: number;
   cardsLeft?: number;
+  /** 0.3.2+: сколько заказов взяли из архива Авито (если в этот прогон читали архив). */
+  archived?: number;
 };
 
 export type AvitoDayStats = { runs: number; requests: number; limited: number; waitedSec: number; cards: number; cardsLeft?: number };
@@ -44,6 +69,8 @@ export type AvitoExtStatus = {
   running: { trigger: string; startedAt: string; progress?: string } | null;
   /** Когда следующая автосверка, ISO. */
   nextAt: string | null;
+  /** 0.3.2+: когда последний раз сверили архив Авито целиком, ISO; null — ещё не сверяли. */
+  archiveAt?: string | null;
 };
 
 export type AvitoLink = {
@@ -108,14 +135,17 @@ export function saveAvitoSyncSettings(patch: Partial<AvitoSyncSettings>) {
   toExt({ type: "settings", settings: patch });
 }
 
-/** Кнопка «Подтянуть из Авито»: расширение делает полную сверку с кабинетом Авито и пришлёт пачку. */
-export function collectFromAvito() {
+/**
+ * Кнопка «Подтянуть из Авито»: расширение делает полную сверку с кабинетом Авито и пришлёт пачку.
+ * `archive` — кнопка «Сверить с архивом»: архив Авито читается сразу, а не раз в сутки.
+ */
+export function collectFromAvito({ archive = false }: { archive?: boolean } = {}) {
   if (!state.version) {
     set({ error: "Расширение не отвечает — установите его (Настройки → Расширение Авито)" });
     return;
   }
   set({ collecting: true, progress: "Открываю Авито…", error: undefined });
-  toExt({ type: "collect" });
+  toExt({ type: "collect", ...(archive ? { archive: true } : {}) });
 }
 
 /** Слушает расширение. Вызывается один раз при старте приложения. */
@@ -139,7 +169,8 @@ export function startAvitoBridge() {
 
 /** «BRO x BRO SHOP: 5 новых, 12 обновлено, 3 без изменений». */
 export function reportSummary(r: ImportReport): string {
-  return `${r.account}: ${r.added} новых, ${r.updated} обновлено, ${r.unchanged} без изменений`;
+  const archive = r.fromArchive ? ` · из архива Авито ${r.fromArchive}` : "";
+  return `${r.account}: ${r.added} новых, ${r.updated} обновлено, ${r.unchanged} без изменений${archive}`;
 }
 
 /** Что взяли не так, как обычно, — по строке на случай. */
@@ -150,6 +181,7 @@ export function reportWarnings(r: ImportReport): string[] {
     r.unknownStatus.length ? `Незнакомый статус Авито, статус не меняли: ${list(r.unknownStatus)}` : "",
     r.multiItem.length ? `Несколько товаров в заказе (у нас одна джинса): ${list(r.multiItem)}` : "",
     r.stopped ? `Карточки остановились раньше: ${r.stopped}` : "",
+    r.archiveNoDate ? `Из архива не завели ${r.archiveNoDate}: нет даты заказа, придут со следующей сверкой архива` : "",
   ].filter(Boolean);
 }
 
