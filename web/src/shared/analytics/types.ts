@@ -22,6 +22,8 @@ export type ExpenseCategory =
   | "subscriptions"
   | "supplies"
   | "equipment"
+  | "other"
+  | "savings"
   | "writeoffs";
 
 export type ManualCategory = Exclude<ExpenseCategory, "ads" | "commission" | "purchases" | "writeoffs">;

@@ -7,6 +7,12 @@ export * from "./stock";
 export * from "./overview";
 export {
   DEFAULT_SETTINGS,
+  addExpense,
+  addRecurring,
+  deleteExpense,
+  restoreExpense,
+  setRecurringAmount,
+  setRecurringEnd,
   adStatsStore,
   analyticsSettingsStore,
   expensesStore,

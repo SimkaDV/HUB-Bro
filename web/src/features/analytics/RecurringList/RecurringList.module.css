@@ -1,0 +1,96 @@
+.section { display: flex; flex-direction: column; gap: var(--space-4); }
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.head h2 { font-size: 20px; font-weight: 600; }
+
+.empty { color: var(--text-secondary); }
+
+.muted { font-size: 14px; color: var(--text-secondary); }
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.sumCard { display: flex; flex-direction: column; gap: var(--space-2); }
+
+.big { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-3);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.cats i, .dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.upcoming { display: flex; flex-direction: column; gap: var(--space-1); padding: 0; list-style: none; }
+
+.upcoming li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-4);
+}
+
+.card { display: flex; flex-direction: column; gap: var(--space-2); }
+.ended { opacity: 0.65; }
+
+.cardHead {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dot { width: 10px; height: 10px; }
+
+.cardTitle { display: flex; flex-direction: column; min-width: 0; }
+.cardTitle b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.amount { font-size: 18px; font-variant-numeric: tabular-nums; }
+
+.history { font-size: 13px; color: var(--text-secondary); }
+
+.edit { display: flex; flex-direction: column; gap: var(--space-2); }
+
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; }
+
+.onCard { background: var(--bg); }
+
+.more {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .summary { grid-template-columns: minmax(0, 1fr); }
+}

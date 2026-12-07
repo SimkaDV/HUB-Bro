@@ -1,35 +1,3 @@
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3) var(--space-6);
-  margin-bottom: var(--space-3);
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.dates {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.dates input { width: 160px; }
-
-.navRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  margin-bottom: var(--space-4);
-}
-
-.compare { color: var(--text-secondary); }
-
 /* Переключатель «с закупками / без» внутри плитки «Расходы». */
 .switch {
   display: inline-flex;
@@ -86,6 +54,4 @@
 
 @media (max-width: 640px) {
   .grid { grid-template-columns: minmax(0, 1fr); }
-  .dates { width: 100%; }
-  .dates input { width: auto; flex: 1; min-width: 0; }
 }

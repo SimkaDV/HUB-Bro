@@ -45,3 +45,23 @@ export function plural(n: number, forms: [string, string, string]) {
   const form = a > 10 && a < 20 ? forms[2] : b === 1 ? forms[0] : b >= 2 && b <= 4 ? forms[1] : forms[2];
   return `${count(n)} ${form}`;
 }
+
+/** «декабрь 2026» по месяцу YYYY-MM. */
+export const monthLabel = (m: string) => {
+  const [y, mm] = m.split("-").map(Number);
+  return `${MONTHS_NOM[mm - 1]} ${y}`;
+};
+
+/** «7 дек» — коротко, без дня недели. */
+export const shortDay = (d: string) => {
+  const x = parseDay(d);
+  return `${x.getDate()} ${MONTHS[x.getMonth()]}`;
+};
+
+const MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+
+/** «с сентября 2026» по месяцу YYYY-MM. */
+export const sinceMonth = (m: string) => {
+  const [y, mm] = m.split("-").map(Number);
+  return `с ${MONTHS_GEN[mm - 1]} ${y}`;
+};

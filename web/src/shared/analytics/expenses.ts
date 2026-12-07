@@ -1,5 +1,5 @@
 import type { Model } from "@/shared/stock";
-import { addMonths, daysInMonth, inPeriod, monthOf, toDay } from "./dates";
+import { addDays, addMonths, daysInMonth, inPeriod, monthOf, toDay } from "./dates";
 import type { AdSpend, Day, ExpenseCategory, ExpenseRow, ExpensesState, ManualCategory, Month, Period, Recurring } from "./types";
 
 // Расходы за период: ручные (с размазыванием), постоянные по месяцам, реклама Авито, закупки из поставок,
@@ -17,13 +17,24 @@ export const CATEGORY_LABEL: Record<ExpenseCategory, string> = {
   subscriptions: "Подписки",
   supplies: "Расходники",
   equipment: "Оборудование",
+  other: "Прочее",
+  savings: "Накопления",
   writeoffs: "Брак и списания",
 };
 
-export const MANUAL_CATEGORIES: ManualCategory[] = ["salary", "tokens", "logistics", "subscriptions", "supplies", "equipment"];
+export const MANUAL_CATEGORIES: ManualCategory[] = [
+  "salary",
+  "subscriptions",
+  "tokens",
+  "logistics",
+  "supplies",
+  "equipment",
+  "other",
+  "savings",
+];
 
-/** Закупки не входят в прибыль — только в «Деньги» и «Товар». */
-export const NOT_IN_PROFIT = new Set<ExpenseCategory>(["purchases"]);
+/** Не входят в прибыль: закупки (товар — в «Деньги» и «Товар») и накопления (деньги отложены, а не потрачены). */
+export const NOT_IN_PROFIT = new Set<ExpenseCategory>(["purchases", "savings"]);
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const dayIn = (m: Month, day: number): Day => `${m}-${pad(Math.min(day, daysInMonth(m)))}`;
@@ -132,7 +143,49 @@ export function byCategory(rows: ExpenseRow[]): Map<ExpenseCategory, number> {
   return out;
 }
 
-/** Строка вычитается из валовой прибыли: ручные, постоянные, брак и списания (реклама и комиссия уже в паре, закупки — нет). */
-export const isOverhead = (r: ExpenseRow) => r.source === "manual" || r.source === "recurring" || r.category === "writeoffs";
+/**
+ * Строка вычитается из валовой прибыли: ручные, постоянные, брак и списания. Реклама и комиссия уже в паре,
+ * закупки и накопления в прибыль не входят.
+ */
+export const isOverhead = (r: ExpenseRow) =>
+  !NOT_IN_PROFIT.has(r.category) && (r.source === "manual" || r.source === "recurring" || r.category === "writeoffs");
 
 export const overheadOf = (rows: ExpenseRow[]) => rows.filter(isOverhead).reduce((n, r) => n + r.amount, 0);
+
+/** Комиссия по выкупам [день выкупа, сумма] — из экономики заказов, для строк расходов. */
+export const commissionDays = (rows: { day: Day; commission: number }[]): [Day, number][] =>
+  rows.map((r) => [r.day, r.commission]);
+
+/** Постоянный расход идёт в месяце `m` (есть сумма и не отменён). */
+export const isRecurringActive = (r: Recurring, m: Month) => recurringAmount(r, m) != null;
+
+/** Постоянные в месяц: суммы идущих в месяце `m`. */
+export const recurringMonthly = (list: Recurring[], m: Month) =>
+  list.reduce((n, r) => n + (recurringAmount(r, m) ?? 0), 0);
+
+/** Ближайшие списания постоянных: от завтра на `days` дней вперёд (по умолчанию неделя). */
+export function upcomingRecurring(list: Recurring[], on: Day, days = 7): { recurring: Recurring; date: Day; amount: number }[] {
+  const out: { recurring: Recurring; date: Day; amount: number }[] = [];
+  const to = addDays(on, days);
+  for (const r of list) {
+    for (let m = monthOf(on); m <= monthOf(to); m = addMonths(m, 1)) {
+      const date = dayIn(m, r.day);
+      const amount = recurringAmount(r, m);
+      if (amount != null && date > on && date <= to) out.push({ recurring: r, date, amount });
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Сколько постоянных ещё спишется в текущем месяце после сегодня. */
+export function recurringLeftThisMonth(list: Recurring[], on: Day) {
+  const m = monthOf(on);
+  return list.reduce((n, r) => {
+    const amount = recurringAmount(r, m);
+    return amount != null && dayIn(m, r.day) > on ? n + amount : n;
+  }, 0);
+}
+
+/** Последний месяц, за который постоянный уже списан на `on`: день списания прошёл — этот месяц, нет — прошлый. */
+export const lastChargedMonth = (r: Recurring, on: Day): Month =>
+  dayIn(monthOf(on), r.day) <= on ? monthOf(on) : addMonths(monthOf(on), -1);
