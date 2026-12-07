@@ -4,6 +4,7 @@ import {
   chatUrl,
   formatDispatch,
   formatShipBy,
+  isLateSizable,
   PROBLEM_LABEL,
   resetOrderSize,
   SERVICE_LABEL,
@@ -70,7 +71,7 @@ export function OrderRow({ order, model, inBatch, open, onToggle }: Props) {
             {order.payout !== undefined && <Field label="Вам" value={formatRub(order.payout)} />}
           </dl>
           <Money order={order} />
-          {order.status === "ordered" && <SizeEditor order={order} model={model} inBatch={inBatch} />}
+          {(order.status === "ordered" || isLateSizable(order)) && <SizeEditor order={order} model={model} inBatch={inBatch} />}
           {order.chatId && (
             <a className={styles.chat} href={chatUrl(order.chatId)} target="_blank" rel="noreferrer">
               Чат с покупателем ↗
@@ -103,8 +104,12 @@ function Field({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Размер руками, пока нет бота Гришки. Только у «Заказан» и не в партии на пульте. Клик выбирает, кнопка сохраняет. */
+/**
+ * Размер руками, пока нет бота Гришки. У «Заказан» не в партии на пульте и у старого «Завершён» без размера
+ * (там полку не трогаем: остаток не показываем, все размеры модели). Клик выбирает, кнопка сохраняет.
+ */
 function SizeEditor({ order, model, inBatch }: { order: Order; model?: Model; inBatch: boolean }) {
+  const late = order.status === "completed";
   // Выбранный размер или «вернуть исходный» — ждёт подтверждения.
   const [picked, setPicked] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
@@ -124,11 +129,11 @@ function SizeEditor({ order, model, inBatch }: { order: Order; model?: Model; in
   else
     body = (
       <div className={styles.sizes}>
-        {visibleSizes(model).map((s) => (
+        {(late ? model.sizes : visibleSizes(model)).map((s) => (
           <FilterChip
             key={s.size}
             label={s.size}
-            count={s.stock.reduce((sum, b) => sum + b.qty, 0)}
+            count={late ? undefined : s.stock.reduce((sum, b) => sum + b.qty, 0)}
             selected={(picked ?? order.size) === s.size}
             onClick={() => {
               setPicked(s.size === order.size ? null : s.size);
@@ -141,7 +146,9 @@ function SizeEditor({ order, model, inBatch }: { order: Order; model?: Model; in
   return (
     <div className={styles.sizeEditor}>
       {order.problem === "noSize" && !inBatch && <span className={styles.alertTitle}>⚠ Выберите размер</span>}
-      <span className={styles.label}>{order.size ? "Поменять размер" : "Выбрать размер"} · рядом — сколько на полке</span>
+      <span className={styles.label}>
+        {order.size ? "Поменять размер" : "Выбрать размер"} · {late ? "заказ выкуплен, полка не изменится" : "рядом — сколько на полке"}
+      </span>
       {body}
       {order.manualSize && !inBatch && !picked && !resetting && (
         <button type="button" className={styles.reset} onClick={() => setResetting(true)}>

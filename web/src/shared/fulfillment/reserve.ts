@@ -20,7 +20,10 @@ const dayMonth = (iso: string) => {
  *   поставки модели, где был этот размер; полка не трогается.
  * - На складе → джинса на полку своей поставки (+1), запись джинсы убирается.
  * - Брак → джинса уходит из учёта: запись убирается, у модели списание «Брак» с номером заказа, полка не трогается.
- * - Пометка проблемы снимается у всех, кроме «Заказан» (бывает только там).
+ * - Завершён без размера → «Без размера» («Товар не выбран», если модели нет): старый заказ, размер разбирают руками.
+ *   Выбрали размер → джинса `sold` (`late`) из самой старой не отменённой поставки модели, где был этот размер, только
+ *   ради закупки в аналитике; полка не трогается. Сменили размер — джинса переезжает, убрали — удаляется.
+ * - Пометка проблемы снимается у всех, кроме «Заказан» и «Завершён» без размера.
  * - Поменяли или убрали размер у заказа с резервом → старый резерв снят (+1), дальше как обычно.
  * - Поменялся товар (перепривязали объявление) → резерв в старой модели снят, дальше как обычно.
  * Заказы обходим от старых к новым: кто раньше заказал, тому и джинса.
@@ -123,14 +126,51 @@ export function syncReserves(orders: Order[], models: Model[]): { orders: Order[
     if (o.status !== "returnTransit" && o.status !== "returnCheck") return;
     const model = nextModels.find((m) => m.name === o.product);
     if (!model || !o.size || !model.sizes.some((s) => s.size === o.size)) return;
-    const batch = model.batches
-      .filter((b) => !b.cancelledAt && b.delivered.some((d) => d.size === o.size && d.qty > 0))
-      .sort((a, b) => a.date.localeCompare(b.date))[0];
+    const batch = oldestBatchWith(model, o.size);
     if (!batch) return;
     findSize(editable(), o)!.units.push({ order: o.id, orderDate: dayMonth(o.createdAt), status: target, batchId: batch.id });
   };
 
+  /** Самая старая не отменённая поставка модели, где был этот размер (для джинсы, заведённой задним числом). */
+  const oldestBatchWith = (model: Model, size: string) =>
+    model.batches
+      .filter((b) => !b.cancelledAt && b.delivered.some((d) => d.size === size && d.qty > 0))
+      .sort((a, b) => a.date.localeCompare(b.date))[0];
+
+  /**
+   * «Завершён». Обычный (джинса ушла через резерв) — джинса `sold`, как у остальных после отправки.
+   * Старый без размера — пометка; выбрали размер — джинса `sold` задним числом (`late`), полка не трогается.
+   */
+  const completed = (o: Order) => {
+    const found = locate(nextModels, o);
+    if (found && !found.unit.late) {
+      follow(o);
+      problems.set(o.id, undefined);
+      return;
+    }
+    const model = nextModels.find((m) => m.name === o.product);
+    const fits = found && found.m.name === o.product && found.s.size === o.size;
+    if (found && !fits) {
+      // Размер убрали или поменяли — заведённая задним числом джинса уходит (полку не трогаем).
+      const { s } = locate(editable(), o)!;
+      s.units = s.units.filter((u) => u.order !== o.id);
+    }
+    if (!o.size) {
+      problems.set(o.id, model ? "noSize" : "noModel");
+      return;
+    }
+    problems.set(o.id, undefined);
+    if (fits || !model || !model.sizes.some((s) => s.size === o.size)) return;
+    const batch = oldestBatchWith(model, o.size);
+    if (!batch) return; // поставки с таким размером нет — аналитика возьмёт среднюю цену
+    findSize(editable(), o)!.units.push({ order: o.id, orderDate: dayMonth(o.createdAt), status: "sold", batchId: batch.id, late: true });
+  };
+
   for (const o of byAge) {
+    if (o.status === "completed") {
+      completed(o);
+      continue;
+    }
     if (o.status === "cancelled") {
       release(o);
       problems.set(o.id, undefined);

@@ -12,6 +12,7 @@ import {
   formatTime,
   groupQueue,
   isToday,
+  isOldProblem,
   orderStage,
   ProblemList,
   sortQueue,
@@ -142,7 +143,7 @@ export default function PickingPage() {
         ]}
       />
 
-      <ProblemList orders={problems} models={models} open={problemsOpen} onToggle={() => setProblemsOpen(!problemsOpen)} />
+      <ProblemList orders={problems} old={orders.filter(isOldProblem)} models={models} open={problemsOpen} onToggle={() => setProblemsOpen(!problemsOpen)} />
 
       <h2 className={styles.sectionTitle}>
         Очередь печати <span className={styles.count}>{visible.length}</span>

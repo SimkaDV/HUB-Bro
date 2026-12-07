@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { batchState, isActive, isToday, orderStage, ProblemList, useBatches } from "@/shared/fulfillment";
+import { batchState, isActive, isOldProblem, isToday, orderStage, ProblemList, useBatches } from "@/shared/fulfillment";
 import { useOrders } from "@/shared/orders";
 import { useStock } from "@/shared/stock";
 import { PRINTER_STATUS, usePrinterLink } from "@/shared/printer";
@@ -43,7 +43,7 @@ export default function LabelsPage() {
         ]}
       />
 
-      <ProblemList orders={problems} models={models} open={problemsOpen} onToggle={() => setProblemsOpen(!problemsOpen)} />
+      <ProblemList orders={problems} old={orders.filter(isOldProblem)} models={models} open={problemsOpen} onToggle={() => setProblemsOpen(!problemsOpen)} />
 
       <QuickPrint />
 

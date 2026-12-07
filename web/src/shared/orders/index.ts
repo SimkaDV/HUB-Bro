@@ -28,14 +28,23 @@ export const ordersStore = createStore<Order[]>(STORAGE_KEY, () => [], (saved) =
 export const useOrders = ordersStore.use;
 
 /**
- * Размер руками, пока нет бота Гришки (ORDERS.md, раздел 6). Только у «Заказан»; заказ в партии на пульте
- * не трогаем — это проверяет экран. Резерв (и снятие старого) дальше делает сверка.
+ * Старый «Завершён», которому размер выбирают руками: размера не было или его уже выбрали после выкупа.
+ * Обычный завершённый (размер был до отправки) не правится. ORDERS.md, раздел 6.
+ */
+export const isLateSizable = (o: Order) => o.status === "completed" && (!o.size || o.manualSize?.closed === true);
+
+/**
+ * Размер руками, пока нет бота Гришки (ORDERS.md, раздел 6). У «Заказан» (заказ в партии на пульте не трогаем —
+ * это проверяет экран) и у старого «Завершён» (`isLateSizable`). Резерв или джинсу «Продана» дальше ведёт сверка.
  */
 export function setOrderSize(id: string, size: string) {
   ordersStore.set((orders) =>
-    orders.map((o) =>
-      o.id === id && o.status === "ordered" && o.size !== size ? { ...o, size, manualSize: o.manualSize ?? { original: o.size } } : o,
-    ),
+    orders.map((o) => {
+      if (o.id !== id || o.size === size) return o;
+      if (o.status === "ordered") return { ...o, size, manualSize: o.manualSize ?? { original: o.size } };
+      if (isLateSizable(o)) return { ...o, size, manualSize: o.manualSize ?? { original: o.size, closed: true } };
+      return o;
+    }),
   );
 }
 
@@ -53,7 +62,7 @@ export function closeOldReturnsNow() {
 export function resetOrderSize(id: string) {
   ordersStore.set((orders) =>
     orders.map((o) => {
-      if (o.id !== id || o.status !== "ordered" || !o.manualSize) return o;
+      if (o.id !== id || !o.manualSize || !(o.status === "ordered" || isLateSizable(o))) return o;
       const { manualSize, size: _, ...rest } = o;
       return manualSize.original ? { ...rest, size: manualSize.original } : rest;
     }),
